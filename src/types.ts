@@ -118,6 +118,28 @@ export interface Holiday {
   type: 'holiday' | 'event';
 }
 
+export type HeadDesignationPreset =
+  | 'muhtamim'
+  | 'principal'
+  | 'head_teacher'
+  | 'superintendent'
+  | 'custom';
+
+export type LeftSignaturePreset =
+  | 'class_teacher'
+  | 'nazem_talimat'
+  | 'exam_controller'
+  | 'custom';
+
+export interface OrgSignatureSettings {
+  headDesignation?: HeadDesignationPreset;
+  headDesignationCustom?: string;
+  headName?: string;
+  leftSignatureDesignation?: LeftSignaturePreset;
+  leftSignatureCustom?: string;
+  leftSignatureName?: string;
+}
+
 export type CertificateType = 'testimonial' | 'bonafide' | 'transfer' | 'merit';
 
 export type CertificateTemplateStyle = 'classic' | 'royal' | 'minimal';

@@ -10,6 +10,10 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { CertificatePadSettings, CertificateRecord } from "../types";
+import {
+  extractSignatureSettings,
+  resolveHeadTitleBn,
+} from "../utils/signatureDesignations";
 import toast from "react-hot-toast";
 
 export const useCertificates = (orgId: string | null, user: any) => {
@@ -51,6 +55,18 @@ export const useCertificates = (orgId: string | null, user: any) => {
         if (orgSnap.exists()) {
           const data = orgSnap.data();
           const saved = data.certificatePadSettings || {};
+          const centralSig = extractSignatureSettings(data);
+          const centralHeadTitle = resolveHeadTitleBn(centralSig, "");
+          const centralHeadName = centralSig.headName?.trim() || "";
+          const savedTitle = typeof saved.principalTitle === "string" ? saved.principalTitle.trim() : "";
+          const effectivePrincipalTitle =
+            savedTitle && savedTitle !== "মুহতামিম / অধ্যক্ষ"
+              ? savedTitle
+              : centralHeadTitle || savedTitle || "মুহতামিম / অধ্যক্ষ";
+          const effectivePrincipalName =
+            (typeof saved.principalName === "string" ? saved.principalName.trim() : "") ||
+            centralHeadName;
+
           setPadSettings({
             orgNameBn: saved.orgNameBn || data.name || "",
             address: saved.address || data.address || "",
@@ -59,8 +75,8 @@ export const useCertificates = (orgId: string | null, user: any) => {
             established: saved.established || "",
             eiinOrCode: saved.eiinOrCode || data.orgCode || "",
             logoUrl: saved.logoUrl || "/icon.png",
-            principalTitle: saved.principalTitle || "মুহতামিম / অধ্যক্ষ",
-            principalName: saved.principalName || "",
+            principalTitle: effectivePrincipalTitle,
+            principalName: effectivePrincipalName,
             showBismillah: saved.showBismillah ?? true,
             showWatermark: saved.showWatermark ?? true,
             showQrCode: saved.showQrCode ?? true,

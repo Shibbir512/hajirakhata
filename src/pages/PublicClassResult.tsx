@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
-import { Result, Student, Subject, Exam, AcademicYear, ClassData } from "../types";
+import { Result, Student, Subject, Exam, AcademicYear, ClassData, OrgSignatureSettings } from "../types";
 import { calculateResultMetrics } from "../utils/resultCalculations";
 import { convertNumber } from "../utils/numeralConverter";
 import { formatAcademicYear } from "../utils/dateFormatter";
@@ -11,6 +11,11 @@ import toast from "react-hot-toast";
 import { saveAs } from "file-saver";
 import { TabulationSheetDocument } from "../components/pdf/TabulationSheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
+import {
+  extractSignatureSettings,
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../utils/signatureDesignations";
 
 const PublicClassResult: React.FC = () => {
   const { orgId, yearId, classId, examId } = useParams<{ orgId: string; yearId: string; classId: string; examId: string }>();
@@ -21,6 +26,7 @@ const PublicClassResult: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
   
   const [numeralFormat, setNumeralFormat] = useState<'bn' | 'ar' | 'en'>('en');
   const [searchTerm, setSearchTerm] = useState("");
@@ -47,8 +53,12 @@ const PublicClassResult: React.FC = () => {
         // 1. Fetch Org Info
         const orgSnap = await getDoc(doc(db, "organizations", orgId));
         const orgName = orgSnap.exists() ? orgSnap.data().name : "";
-        if (orgSnap.exists() && orgSnap.data().gradingSystem) {
-          setGradingSystem(orgSnap.data().gradingSystem);
+        if (orgSnap.exists()) {
+          const orgData = orgSnap.data();
+          if (orgData.gradingSystem) {
+            setGradingSystem(orgData.gradingSystem);
+          }
+          setSignatureSettings(extractSignatureSettings(orgData));
         }
 
         // 2. Fetch Students in class
@@ -542,7 +552,32 @@ const PublicClassResult: React.FC = () => {
               </div>
             </div>
             
-            <div className="mt-12 text-center text-slate-400 text-xs italic">
+            <div className="mt-14 pt-6 flex flex-wrap justify-around items-start gap-8 px-4 signature-section">
+              <div className="text-center min-w-[180px]">
+                <div className="w-full border-t border-slate-700 mb-2"></div>
+                <p className="font-medium text-sm text-slate-800">
+                  {resolveLeftSignatureLabel(signatureSettings, "bn", "শ্রেণি শিক্ষকের স্বাক্ষর")}
+                </p>
+                {signatureSettings.leftSignatureName?.trim() && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {signatureSettings.leftSignatureName.trim()}
+                  </p>
+                )}
+              </div>
+              <div className="text-center min-w-[180px]">
+                <div className="w-full border-t border-slate-700 mb-2"></div>
+                <p className="font-medium text-sm text-slate-800">
+                  {resolveHeadSignatureLabel(signatureSettings, "bn", "অধ্যক্ষের স্বাক্ষর")}
+                </p>
+                {signatureSettings.headName?.trim() && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {signatureSettings.headName.trim()}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-10 text-center text-slate-400 text-xs italic">
               * এটি একটি অনলাইন ফলাফল তালিকা। বিস্তারিত তথ্যের জন্য মাদরাসা অফিসে যোগাযোগ করুন।
             </div>
           </div>
@@ -559,6 +594,7 @@ const PublicClassResult: React.FC = () => {
               results={allResults}
               reportHeader={reportHeader}
               numeralFormat={numeralFormat}
+              signatureSettings={signatureSettings}
             />
           </div>
         </div>

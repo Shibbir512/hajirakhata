@@ -6,7 +6,7 @@ import { useSubjects } from "../hooks/useSubjects";
 import { useExams } from "../hooks/useExams";
 import { useAcademicYears } from "../hooks/useAcademicYears";
 import { FileText, Printer, Download, Edit2, Save, Check, X, Search, ArrowUpDown, Filter, ChevronUp, ChevronDown, Calendar, Users, Settings, Share2 } from "lucide-react";
-import { Result } from "../types";
+import { Result, OrgSignatureSettings } from "../types";
 import { collection, query, where, getDocs, writeBatch, doc, setDoc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import toast from "react-hot-toast";
@@ -18,6 +18,11 @@ import { saveAs } from "file-saver";
 import { TabulationSheetDocument } from "../components/pdf/TabulationSheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
 import { ClassSelect } from "../components/ClassSelect";
+import {
+  extractSignatureSettings,
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../utils/signatureDesignations";
 
 const ResultReports: React.FC = () => {
   const { user, orgId, role, orgName } = useAuth();
@@ -53,6 +58,18 @@ const ResultReports: React.FC = () => {
     publishDate: ""
   });
   const { gradingSystem, defaultPassMark, strictFailing, updateSetting } = useResultSettings(orgId);
+  const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
+
+  useEffect(() => {
+    if (!orgId) return;
+    getDoc(doc(db, "organizations", orgId))
+      .then((snap) => {
+        if (snap.exists()) {
+          setSignatureSettings(extractSignatureSettings(snap.data()));
+        }
+      })
+      .catch((err) => console.error("Error loading org signature settings:", err));
+  }, [orgId]);
 
   useEffect(() => {
     const activeYear = academicYears.find(ay => ay.is_active);
@@ -923,6 +940,32 @@ const ResultReports: React.FC = () => {
               </>
             )}
           </div>
+
+          {/* Dynamic Signature Row */}
+          <div className="mt-14 pt-6 flex flex-wrap justify-around items-start gap-8 px-4 signature-section">
+            <div className="text-center min-w-[180px]">
+              <div className="w-full border-t border-slate-700 dark:border-slate-400 mb-2"></div>
+              <p className="font-medium text-sm text-slate-800 dark:text-slate-100">
+                {resolveLeftSignatureLabel(signatureSettings, "bn", "শ্রেণি শিক্ষকের স্বাক্ষর")}
+              </p>
+              {signatureSettings.leftSignatureName?.trim() && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {signatureSettings.leftSignatureName.trim()}
+                </p>
+              )}
+            </div>
+            <div className="text-center min-w-[180px]">
+              <div className="w-full border-t border-slate-700 dark:border-slate-400 mb-2"></div>
+              <p className="font-medium text-sm text-slate-800 dark:text-slate-100">
+                {resolveHeadSignatureLabel(signatureSettings, "bn", "অধ্যক্ষের স্বাক্ষর")}
+              </p>
+              {signatureSettings.headName?.trim() && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {signatureSettings.headName.trim()}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       ) : (
         selectedExamId && !loading && (
@@ -951,6 +994,7 @@ const ResultReports: React.FC = () => {
               results={results}
               reportHeader={reportHeader}
               numeralFormat={numeralFormat}
+              signatureSettings={signatureSettings}
             />
           </div>
         </div>

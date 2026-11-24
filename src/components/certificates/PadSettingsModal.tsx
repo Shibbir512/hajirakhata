@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, Save, Building2, Loader2 } from "lucide-react";
 import { CertificatePadSettings } from "../../types";
+import { HEAD_DESIGNATION_OPTIONS } from "../../utils/signatureDesignations";
 
 interface PadSettingsModalProps {
   isOpen: boolean;
@@ -163,6 +164,22 @@ export const PadSettingsModal: React.FC<PadSettingsModalProps> = ({
                 placeholder="মুহতামিম / অধ্যক্ষ / প্রধান শিক্ষক"
                 className="input-premium"
               />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {HEAD_DESIGNATION_OPTIONS.filter((o) => o.value !== "custom").map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setForm({ ...form, principalTitle: opt.titleBn })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      form.principalTitle?.trim() === opt.titleBn
+                        ? "bg-[#0F5C7A] text-white border-[#0F5C7A]"
+                        : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#0F5C7A]/50"
+                    }`}
+                  >
+                    {opt.titleBn}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>

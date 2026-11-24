@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle } from "lucide-react";
+import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save } from "lucide-react";
 import { doc, updateDoc, collection, query, where, getDocs, getDoc, deleteField, deleteDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { deleteUser, updateProfile } from "firebase/auth";
 import { db, auth, storage } from "../firebase";
@@ -11,6 +11,15 @@ import WhatsAppSupportButton from "../components/WhatsAppSupportButton";
 import DataBackupCard from "../components/DataBackupCard";
 
 import { SUPER_ADMIN_EMAILS } from "../constants";
+import { HeadDesignationPreset, LeftSignaturePreset } from "../types";
+import {
+  HEAD_DESIGNATION_OPTIONS,
+  LEFT_SIGNATURE_OPTIONS,
+  extractSignatureSettings,
+  resolveHeadSignatureLabel,
+  resolveHeadTitleBn,
+  resolveLeftSignatureLabel,
+} from "../utils/signatureDesignations";
 
 const Settings: React.FC = () => {
   const { user, orgId, role, phone, photoURL, logout, visitedOrgs, isApprovalEnabled, supportWhatsApp, notificationPreferences, attendanceReminderEnabled, attendanceReminderTime } = useAuth();
@@ -55,6 +64,13 @@ const Settings: React.FC = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [orgCode, setOrgCode] = useState("");
+  const [headDesignation, setHeadDesignation] = useState<HeadDesignationPreset>("principal");
+  const [headDesignationCustom, setHeadDesignationCustom] = useState("");
+  const [headName, setHeadName] = useState("");
+  const [leftSignatureDesignation, setLeftSignatureDesignation] = useState<LeftSignaturePreset>("class_teacher");
+  const [leftSignatureCustom, setLeftSignatureCustom] = useState("");
+  const [leftSignatureName, setLeftSignatureName] = useState("");
+  const [isSavingSignatures, setIsSavingSignatures] = useState(false);
 
   
   const [isResettingId, setIsResettingId] = useState(false);
@@ -150,7 +166,15 @@ const Settings: React.FC = () => {
         try {
           const orgDoc = await getDoc(doc(db, "organizations", orgId));
           if (orgDoc.exists()) {
-            setOrgCode(orgDoc.data().orgCode || "");
+            const data = orgDoc.data();
+            setOrgCode(data.orgCode || "");
+            const sig = extractSignatureSettings(data);
+            setHeadDesignation(sig.headDesignation || "principal");
+            setHeadDesignationCustom(sig.headDesignationCustom || "");
+            setHeadName(sig.headName || data.certificatePadSettings?.principalName || "");
+            setLeftSignatureDesignation(sig.leftSignatureDesignation || "class_teacher");
+            setLeftSignatureCustom(sig.leftSignatureCustom || "");
+            setLeftSignatureName(sig.leftSignatureName || "");
           }
         } catch (error) {
           console.error("Error fetching org data:", error);
@@ -259,6 +283,36 @@ const Settings: React.FC = () => {
       toast.error("প্রতিষ্ঠানের নাম আপডেট করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSaveSignatures = async () => {
+    if (!orgId || role !== "admin") return;
+    if (headDesignation === "custom" && !headDesignationCustom.trim()) {
+      toast.error("অনুগ্রহ করে প্রতিষ্ঠান প্রধানের কাস্টম পদবি লিখুন।");
+      return;
+    }
+    if (leftSignatureDesignation === "custom" && !leftSignatureCustom.trim()) {
+      toast.error("অনুগ্রহ করে বাম পাশের স্বাক্ষরকারীর কাস্টম পদবি লিখুন।");
+      return;
+    }
+    setIsSavingSignatures(true);
+    try {
+      const orgRef = doc(db, "organizations", orgId);
+      await updateDoc(orgRef, {
+        headDesignation,
+        headDesignationCustom: headDesignation === "custom" ? headDesignationCustom.trim() : "",
+        headName: headName.trim(),
+        leftSignatureDesignation,
+        leftSignatureCustom: leftSignatureDesignation === "custom" ? leftSignatureCustom.trim() : "",
+        leftSignatureName: leftSignatureName.trim(),
+      });
+      toast.success("স্বাক্ষর ও পদবি সেটিংস সফলভাবে সংরক্ষণ করা হয়েছে!");
+    } catch (error) {
+      console.error("Error saving signature settings:", error);
+      toast.error("স্বাক্ষর ও পদবি সেটিংস সংরক্ষণ করতে ব্যর্থ হয়েছে।");
+    } finally {
+      setIsSavingSignatures(false);
     }
   };
 
@@ -604,6 +658,225 @@ const Settings: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Signature & Designation Settings Section */}
+        <div className="col-span-1 md:col-span-2 card-premium p-6 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div className="flex items-center gap-4">
+              <div className="w-14 h-14 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] dark:text-[#2DD4BF] shadow-inner border border-white dark:border-slate-700 shrink-0">
+                <PenTool className="w-7 h-7" />
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+                  স্বাক্ষর ও পদবি সেটিংস
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  মার্কশিট, টেবুলেশন শীট, পাবলিক রেজাল্ট ও সনদপত্রে স্বয়ংক্রিয়ভাবে প্রদর্শিত স্বাক্ষরের পদবি নির্ধারণ করুন
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Right Signature: Institution Head */}
+            <div className="p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-800 dark:text-slate-100 text-base">
+                  প্রতিষ্ঠান প্রধানের পদবি (ডান পাশ)
+                </h4>
+                <span className="text-xs font-medium text-[#0F5C7A] dark:text-teal-400">
+                  সকল ডকুমেন্টে প্রযোজ্য
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  পদবি নির্বাচন করুন
+                </label>
+                <select
+                  value={headDesignation}
+                  onChange={(e) => setHeadDesignation(e.target.value as HeadDesignationPreset)}
+                  disabled={role !== "admin"}
+                  className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                >
+                  {HEAD_DESIGNATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.titleBn} — ({opt.hintBn})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {headDesignation === "custom" && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    কাস্টম পদবি লিখুন *
+                  </label>
+                  <input
+                    type="text"
+                    value={headDesignationCustom}
+                    onChange={(e) => setHeadDesignationCustom(e.target.value)}
+                    disabled={role !== "admin"}
+                    placeholder="যেমন: মুহতামিম ও শায়খুল হাদিস / পরিচালক"
+                    className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  প্রতিষ্ঠান প্রধানের নাম (ঐচ্ছিক)
+                </label>
+                <input
+                  type="text"
+                  value={headName}
+                  onChange={(e) => setHeadName(e.target.value)}
+                  disabled={role !== "admin"}
+                  placeholder="যেমন: মাওলানা আহমাদ উল্লাহ / মোঃ রফিকুল ইসলাম"
+                  className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                />
+              </div>
+            </div>
+
+            {/* Left Signature: Class Teacher / Exam Controller / Nazem */}
+            <div className="p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-800 dark:text-slate-100 text-base">
+                  প্রস্তুতকারী / বাম পাশের স্বাক্ষর
+                </h4>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  মার্কশিট ও টেবুলেশন শীট
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  পদবি নির্বাচন করুন
+                </label>
+                <select
+                  value={leftSignatureDesignation}
+                  onChange={(e) => setLeftSignatureDesignation(e.target.value as LeftSignaturePreset)}
+                  disabled={role !== "admin"}
+                  className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                >
+                  {LEFT_SIGNATURE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.titleBn} — ({opt.hintBn})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {leftSignatureDesignation === "custom" && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    কাস্টম পদবি লিখুন *
+                  </label>
+                  <input
+                    type="text"
+                    value={leftSignatureCustom}
+                    onChange={(e) => setLeftSignatureCustom(e.target.value)}
+                    disabled={role !== "admin"}
+                    placeholder="যেমন: নাযেমুল ইমতিহান / একাডেমিক ইনচার্জ"
+                    className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  স্বাক্ষরকারীর নাম (ঐচ্ছিক)
+                </label>
+                <input
+                  type="text"
+                  value={leftSignatureName}
+                  onChange={(e) => setLeftSignatureName(e.target.value)}
+                  disabled={role !== "admin"}
+                  placeholder="যেমন: মুফতি সাইফুল ইসলাম"
+                  className={`input-premium ${role !== "admin" ? "cursor-not-allowed opacity-70" : ""}`}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Live Preview Strip */}
+          <div className="mt-6 p-5 rounded-2xl bg-white dark:bg-[#0B1320] border border-dashed border-slate-300 dark:border-slate-700">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-4 text-center">
+              মার্কশিট ও টেবুলেশন শীটে স্বাক্ষরের লাইভ প্রিভিউ
+            </p>
+            <div className="flex flex-wrap items-start justify-around gap-8 pt-6">
+              <div className="text-center min-w-[180px]">
+                <div className="w-full border-t border-slate-700 dark:border-slate-400 mb-2"></div>
+                <p className="font-semibold text-sm text-slate-800 dark:text-slate-100">
+                  {resolveLeftSignatureLabel(
+                    { leftSignatureDesignation, leftSignatureCustom },
+                    "bn",
+                    "শ্রেণি শিক্ষকের স্বাক্ষর"
+                  )}
+                </p>
+                {leftSignatureName.trim() && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {leftSignatureName.trim()}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-center min-w-[180px]">
+                <div className="w-full border-t border-slate-700 dark:border-slate-400 mb-2"></div>
+                <p className="font-semibold text-sm text-slate-800 dark:text-slate-100">
+                  {resolveHeadSignatureLabel(
+                    { headDesignation, headDesignationCustom },
+                    "bn",
+                    "অধ্যক্ষের স্বাক্ষর"
+                  )}
+                </p>
+                {headName.trim() && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {headName.trim()}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                ইংরেজি মার্কশিট:{" "}
+                <strong className="text-slate-700 dark:text-slate-200">
+                  {resolveHeadSignatureLabel({ headDesignation, headDesignationCustom }, "en", "Principal's Signature")}
+                </strong>
+              </span>
+              <span>
+                আরবি মার্কশিট:{" "}
+                <strong className="text-slate-700 dark:text-slate-200" dir="rtl">
+                  {resolveHeadSignatureLabel({ headDesignation, headDesignationCustom }, "ar", "توقيع المدير")}
+                </strong>
+              </span>
+              <span>
+                সনদপত্র পদবি:{" "}
+                <strong className="text-slate-700 dark:text-slate-200">
+                  {resolveHeadTitleBn({ headDesignation, headDesignationCustom })}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          {role === "admin" && (
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={handleSaveSignatures}
+                disabled={isSavingSignatures}
+                className="btn-primary w-full sm:w-auto px-8 h-[48px] text-sm sm:text-base font-bold shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                {isSavingSignatures ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{isSavingSignatures ? "সংরক্ষণ হচ্ছে..." : "স্বাক্ষর ও পদবি সংরক্ষণ করুন"}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Notification Preferences Section */}

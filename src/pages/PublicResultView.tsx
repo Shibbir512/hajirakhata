@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
-import { Result, Student, Subject, Exam, AcademicYear, ClassData } from "../types";
+import { Result, Student, Subject, Exam, AcademicYear, ClassData, OrgSignatureSettings } from "../types";
 import { calculateResultMetrics } from "../utils/resultCalculations";
 import { convertNumber } from "../utils/numeralConverter";
 import { formatAcademicYear } from "../utils/dateFormatter";
@@ -12,6 +12,11 @@ import toast from "react-hot-toast";
 import { saveAs } from "file-saver";
 import { StudentMarksheetDocument } from "../components/pdf/StudentMarksheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
+import {
+  extractSignatureSettings,
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../utils/signatureDesignations";
 
 const PublicResultView: React.FC = () => {
   const { orgId, studentId, examId } = useParams<{ orgId: string; studentId: string; examId: string }>();
@@ -28,23 +33,36 @@ const PublicResultView: React.FC = () => {
   const [allStudentResults, setAllStudentResults] = useState<any[]>([]);
   const [orgName, setOrgName] = useState("মাদরাসা");
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
 
   const [numeralFormat, setNumeralFormat] = useState<'bn' | 'ar' | 'en'>('bn');
   const [marksheetLanguage, setMarksheetLanguage] = useState<'bn' | 'ar' | 'en'>('bn');
   const [fontStyle, setFontStyle] = useState<'modern' | 'classic'>('modern');
 
   const t = MARKSHEET_TRANSLATIONS[marksheetLanguage];
+  const leftSignatureLabel = resolveLeftSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.teacherSignature
+  );
+  const rightSignatureLabel = resolveHeadSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.principalSignature
+  );
 
   useEffect(() => {
     const fetchData = async () => {
       if (!orgId || !studentId || !examId) return;
       setLoading(true);
       try {
-        // Fetch Org Name
+        // Fetch Org Name & Signature Settings
         const orgSnap = await getDoc(doc(db, "organizations", orgId));
         if (orgSnap.exists()) {
-          setOrgName(orgSnap.data().name || "মাদরাসা");
-          setGradingSystem(orgSnap.data().gradingSystem || "madrasa");
+          const orgData = orgSnap.data();
+          setOrgName(orgData.name || "মাদরাসা");
+          setGradingSystem(orgData.gradingSystem || "madrasa");
+          setSignatureSettings(extractSignatureSettings(orgData));
         }
 
         // 1. Fetch Student
@@ -333,14 +351,24 @@ const PublicResultView: React.FC = () => {
               </table>
             </div>
 
-            <div className="mt-24 flex flex-wrap justify-around gap-8 px-4">
-              <div className="text-center min-w-[160px]">
+            <div className="mt-24 flex flex-wrap justify-around items-start gap-8 px-4">
+              <div className="text-center min-w-[175px]">
                 <div className="w-full border-t border-slate-800 mb-2"></div>
-                <p className="font-medium text-slate-800">{t.teacherSignature}</p>
+                <p className="font-medium text-slate-800">{leftSignatureLabel}</p>
+                {signatureSettings.leftSignatureName?.trim() && (
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {signatureSettings.leftSignatureName.trim()}
+                  </p>
+                )}
               </div>
-              <div className="text-center min-w-[160px]">
+              <div className="text-center min-w-[175px]">
                 <div className="w-full border-t border-slate-800 mb-2"></div>
-                <p className="font-medium text-slate-800">{t.principalSignature}</p>
+                <p className="font-medium text-slate-800">{rightSignatureLabel}</p>
+                {signatureSettings.headName?.trim() && (
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {signatureSettings.headName.trim()}
+                  </p>
+                )}
               </div>
             </div>
             
@@ -366,6 +394,8 @@ const PublicResultView: React.FC = () => {
               results={results}
               metrics={studentMetrics}
               numeralFormat={numeralFormat}
+              marksheetLanguage={marksheetLanguage}
+              signatureSettings={signatureSettings}
               t={t}
             />
           </div>

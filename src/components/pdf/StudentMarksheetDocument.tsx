@@ -1,5 +1,10 @@
 import React from "react";
 import { convertNumber } from "../../utils/numeralConverter";
+import { OrgSignatureSettings } from "../../types";
+import {
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../../utils/signatureDesignations";
 
 interface StudentMarksheetProps {
   student: any;
@@ -18,6 +23,8 @@ interface StudentMarksheetProps {
     statusKey: string;
   };
   numeralFormat: 'bn' | 'ar' | 'en';
+  marksheetLanguage?: 'bn' | 'ar' | 'en';
+  signatureSettings?: OrgSignatureSettings;
   t: any;
 }
 
@@ -31,8 +38,22 @@ export const StudentMarksheetDocument: React.FC<StudentMarksheetProps> = ({
   results,
   metrics,
   numeralFormat,
+  marksheetLanguage = 'bn',
+  signatureSettings,
   t
 }) => {
+  const leftSignatureLabel = resolveLeftSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.teacherSignature
+  );
+  const rightSignatureLabel = resolveHeadSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.principalSignature
+  );
+  const leftSignatureName = signatureSettings?.leftSignatureName?.trim();
+  const headName = signatureSettings?.headName?.trim();
   return (
     <div
       className="a4-marksheet"
@@ -110,15 +131,21 @@ export const StudentMarksheetDocument: React.FC<StudentMarksheetProps> = ({
 
       {/* Signature Section */}
       <div 
-        className="absolute bottom-14 left-14 right-14 flex justify-between"
+        className="absolute bottom-14 left-14 right-14 flex justify-between items-start"
       >
-        <div className="text-center w-40">
+        <div className="text-center min-w-[175px]">
           <div className="border-t border-black mb-1"></div>
-          <p className="text-sm">{t.teacherSignature}</p>
+          <p className="text-sm font-medium">{leftSignatureLabel}</p>
+          {leftSignatureName && (
+            <p className="text-xs text-gray-600 mt-0.5">{leftSignatureName}</p>
+          )}
         </div>
-        <div className="text-center w-40">
+        <div className="text-center min-w-[175px]">
           <div className="border-t border-black mb-1"></div>
-          <p className="text-sm">{t.principalSignature}</p>
+          <p className="text-sm font-medium">{rightSignatureLabel}</p>
+          {headName && (
+            <p className="text-xs text-gray-600 mt-0.5">{headName}</p>
+          )}
         </div>
       </div>
     </div>

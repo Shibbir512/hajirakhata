@@ -7,7 +7,7 @@ import { useExams } from "../hooks/useExams";
 import { useAcademicYears } from "../hooks/useAcademicYears";
 import { FileBadge, Printer, Search, Download, Share2 } from "lucide-react";
 import { MARKSHEET_TRANSLATIONS } from "../constants";
-import { Result } from "../types";
+import { Result, OrgSignatureSettings } from "../types";
 import { MarksheetFilter } from "../components/MarksheetFilter";
 import { collection, query, where, getDocs, getDoc, doc, setDoc } from "firebase/firestore";
 import { db } from "../firebase";
@@ -18,6 +18,11 @@ import { formatAcademicYear, toEnglishNumber } from "../utils/dateFormatter";
 import { saveAs } from "file-saver";
 import { StudentMarksheetDocument } from "../components/pdf/StudentMarksheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
+import {
+  extractSignatureSettings,
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../utils/signatureDesignations";
 
 const Marksheet: React.FC = () => {
   const { user, orgId, role, orgName } = useAuth();
@@ -40,18 +45,33 @@ const Marksheet: React.FC = () => {
   const [marksheetLanguage, setMarksheetLanguage] = useState<'bn' | 'ar' | 'en'>('bn');
   const [fontStyle, setFontStyle] = useState<'modern' | 'classic'>('modern');
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
 
   useEffect(() => {
     if (orgId) {
       getDoc(doc(db, "organizations", orgId)).then(docSnap => {
-        if (docSnap.exists() && docSnap.data().gradingSystem) {
-          setGradingSystem(docSnap.data().gradingSystem);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data.gradingSystem) {
+            setGradingSystem(data.gradingSystem);
+          }
+          setSignatureSettings(extractSignatureSettings(data));
         }
       });
     }
   }, [orgId]);
 
   const t = MARKSHEET_TRANSLATIONS[marksheetLanguage];
+  const leftSignatureLabel = resolveLeftSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.teacherSignature
+  );
+  const rightSignatureLabel = resolveHeadSignatureLabel(
+    signatureSettings,
+    marksheetLanguage,
+    t.principalSignature
+  );
 
   useEffect(() => {
     const activeYear = academicYears.find(ay => ay.is_active);
@@ -605,14 +625,24 @@ const Marksheet: React.FC = () => {
             </table>
           </div>
 
-          <div className="mt-24 flex flex-wrap justify-around gap-8 px-4">
-            <div className="text-center min-w-[160px]">
+          <div className="mt-24 flex flex-wrap justify-around items-start gap-8 px-4">
+            <div className="text-center min-w-[175px]">
               <div className="w-full border-t border-slate-800 mb-2"></div>
-              <p className="font-medium text-slate-800">{t.teacherSignature}</p>
+              <p className="font-medium text-slate-800">{leftSignatureLabel}</p>
+              {signatureSettings.leftSignatureName?.trim() && (
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {signatureSettings.leftSignatureName.trim()}
+                </p>
+              )}
             </div>
-            <div className="text-center min-w-[160px]">
+            <div className="text-center min-w-[175px]">
               <div className="w-full border-t border-slate-800 mb-2"></div>
-              <p className="font-medium text-slate-800">{t.principalSignature}</p>
+              <p className="font-medium text-slate-800">{rightSignatureLabel}</p>
+              {signatureSettings.headName?.trim() && (
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {signatureSettings.headName.trim()}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -665,6 +695,8 @@ const Marksheet: React.FC = () => {
               results={results.filter(r => r.student_id === selectedStudentId)}
               metrics={studentMetrics}
               numeralFormat={numeralFormat}
+              marksheetLanguage={marksheetLanguage}
+              signatureSettings={signatureSettings}
               t={t}
             />
           </div>

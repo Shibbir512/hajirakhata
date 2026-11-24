@@ -1,5 +1,10 @@
 import React, { useState, useLayoutEffect, useRef, useCallback, useEffect } from "react";
 import { convertNumber } from "../../utils/numeralConverter";
+import { OrgSignatureSettings } from "../../types";
+import {
+  resolveHeadSignatureLabel,
+  resolveLeftSignatureLabel,
+} from "../../utils/signatureDesignations";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -24,6 +29,7 @@ interface TabulationSheetDocumentProps {
   results: any[];
   reportHeader: any;
   numeralFormat: 'bn' | 'ar' | 'en';
+  signatureSettings?: OrgSignatureSettings;
   onPaginationReport?: (report: PaginationReport) => void;
 }
 
@@ -106,11 +112,25 @@ export const TabulationSheetDocument: React.FC<TabulationSheetDocumentProps> = (
   results,
   reportHeader,
   numeralFormat,
+  signatureSettings,
   onPaginationReport,
 }) => {
   const [pageModels, setPageModels] = useState<PageModel[]>([]);
   const [measuring, setMeasuring] = useState(true);
   const measureRef = useRef<HTMLDivElement>(null);
+
+  const leftSigLabel = resolveLeftSignatureLabel(
+    signatureSettings,
+    "bn",
+    "শ্রেণি শিক্ষকের স্বাক্ষর"
+  );
+  const rightSigLabel = resolveHeadSignatureLabel(
+    signatureSettings,
+    "bn",
+    "অধ্যক্ষের স্বাক্ষর"
+  );
+  const leftSigName = signatureSettings?.leftSignatureName?.trim();
+  const rightSigName = signatureSettings?.headName?.trim();
 
   // ─── Derived Data ────────────────────────────────────────────────────────
 
@@ -834,6 +854,43 @@ export const TabulationSheetDocument: React.FC<TabulationSheetDocumentProps> = (
               </tr>
             </tbody>
           </table>
+          {/* Dual Signature Section on Summary Page */}
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "820px",
+              marginTop: "auto",
+              paddingTop: "48px",
+              paddingBottom: "32px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: "40px",
+            }}
+          >
+            <div style={{ textAlign: "center", minWidth: "200px" }}>
+              <div style={{ borderTop: "1px solid #000000", marginBottom: "6px" }}></div>
+              <div style={{ fontSize: "13px", fontWeight: "600", color: "#111827" }}>
+                {leftSigLabel}
+              </div>
+              {leftSigName && (
+                <div style={{ fontSize: "11px", color: "#4B5563", marginTop: "2px" }}>
+                  {leftSigName}
+                </div>
+              )}
+            </div>
+            <div style={{ textAlign: "center", minWidth: "200px" }}>
+              <div style={{ borderTop: "1px solid #000000", marginBottom: "6px" }}></div>
+              <div style={{ fontSize: "13px", fontWeight: "600", color: "#111827" }}>
+                {rightSigLabel}
+              </div>
+              {rightSigName && (
+                <div style={{ fontSize: "11px", color: "#4B5563", marginTop: "2px" }}>
+                  {rightSigName}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Footer */}
