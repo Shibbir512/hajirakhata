@@ -258,4 +258,136 @@ export class SyncManager {
     const allLeaves = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
     return this.syncAttendancesForLeaves(orgId, allLeaves);
   }
+
+  /**
+   * Reverts attendance records from Leave back to Absent on dates that were removed
+   * when a leave's date range was shortened/shifted or when a leave was rejected.
+   */
+  static async revertRemovedLeaveDates(
+    orgId: string,
+    transitions: { oldLeave: any; newLeave: any }[],
+    otherActiveLeaves: any[] = []
+  ): Promise<SyncLeaveResult> {
+    if (!db) throw new Error("Firestore not initialized");
+    if (!transitions || transitions.length === 0) {
+      return { updatedSessionsCount: 0, updatedStudentsCount: 0 };
+    }
+
+    // Group transitions by classId
+    const transitionsByClass = new Map<string, { oldLeave: any; newLeave: any }[]>();
+    for (const t of transitions) {
+      const classId = t.newLeave?.classId || t.oldLeave?.classId;
+      if (!classId) continue;
+      const list = transitionsByClass.get(classId) || [];
+      list.push(t);
+      transitionsByClass.set(classId, list);
+    }
+
+    let totalUpdatedSessions = 0;
+    let totalUpdatedStudents = 0;
+    let batch = writeBatch(db);
+    let batchOperations = 0;
+
+    const commitBatchIfNeeded = async (force: boolean = false) => {
+      if (batchOperations > 0 && (force || batchOperations >= 400)) {
+        await batch.commit();
+        batch = writeBatch(db);
+        batchOperations = 0;
+      }
+    };
+
+    for (const [classId, classTransitions] of transitionsByClass.entries()) {
+      const sessionsRef = collection(db, `organizations/${orgId}/attendance_sessions`);
+      const q = query(sessionsRef, where("classId", "==", classId));
+      const snapshot = await getDocs(q);
+      if (snapshot.empty) continue;
+
+      for (const docSnap of snapshot.docs) {
+        const session = docSnap.data();
+        let sessionDateISO = "";
+        if (session.date) {
+          sessionDateISO = normalizeDateToISO(session.date);
+        }
+        if (!sessionDateISO && session.createdAt?.toDate) {
+          sessionDateISO = session.createdAt.toDate().toISOString().split("T")[0];
+        }
+        if (!sessionDateISO) continue;
+
+        // Find students whose old leave covered this sessionDateISO, but whose new leave no longer covers it
+        const studentsToRevert = new Set<string>();
+
+        for (const { oldLeave, newLeave } of classTransitions) {
+          const studentId = String(newLeave?.studentId || oldLeave?.studentId || "").trim();
+          if (!studentId) continue;
+
+          const oldStart = normalizeDateToISO(oldLeave.startDate || oldLeave.date);
+          const oldEnd = normalizeDateToISO(oldLeave.endDate || oldLeave.date);
+          if (!oldStart || !oldEnd) continue;
+
+          const wasCovered = sessionDateISO >= oldStart && sessionDateISO <= oldEnd;
+          if (!wasCovered) continue;
+
+          const newStart = normalizeDateToISO(newLeave.startDate || newLeave.date);
+          const newEnd = normalizeDateToISO(newLeave.endDate || newLeave.date);
+          const isNewActive = newLeave.status === "approved" || newLeave.status === "pending";
+          const isNowCovered =
+            isNewActive &&
+            Boolean(newStart && newEnd) &&
+            sessionDateISO >= newStart &&
+            sessionDateISO <= newEnd;
+
+          if (!isNowCovered) {
+            // Check if another active leave covers this student on this date
+            const coveredByAnother = otherActiveLeaves.some((other) => {
+              if (String(other.studentId || "").trim() !== studentId) return false;
+              if (other.status !== "approved" && other.status !== "pending") return false;
+              const oStart = normalizeDateToISO(other.startDate || other.date);
+              const oEnd = normalizeDateToISO(other.endDate || other.date);
+              return Boolean(oStart && oEnd && sessionDateISO >= oStart && sessionDateISO <= oEnd);
+            });
+
+            if (!coveredByAnother) {
+              studentsToRevert.add(studentId);
+            }
+          }
+        }
+
+        if (studentsToRevert.size === 0) continue;
+
+        let sessionModified = false;
+        const currentStudents = session.students || [];
+        const updatedStudents = currentStudents.map((st: any) => {
+          const studentId = String(st.studentId || st.id || "").trim();
+          if (studentsToRevert.has(studentId) && st.status === AttendanceStatus.Leave) {
+            sessionModified = true;
+            totalUpdatedStudents++;
+            return {
+              ...st,
+              status: AttendanceStatus.Absent,
+              note: ""
+            };
+          }
+          return st;
+        });
+
+        if (sessionModified) {
+          batch.update(docSnap.ref, {
+            students: updatedStudents,
+            updatedAt: serverTimestamp()
+          });
+          batchOperations++;
+          totalUpdatedSessions++;
+        }
+      }
+
+      await commitBatchIfNeeded();
+    }
+
+    await commitBatchIfNeeded(true);
+
+    return {
+      updatedSessionsCount: totalUpdatedSessions,
+      updatedStudentsCount: totalUpdatedStudents
+    };
+  }
 }
