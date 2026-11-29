@@ -149,7 +149,7 @@ const ResultReports: React.FC = () => {
 
     filteredStudents.forEach(student => {
       const studentResults = results.filter(r => r.student_id === student.id);
-      const { grade } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, strictFailing, defaultPassMark);
+      const { grade } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, false, defaultPassMark, student.id);
       
       if (gradingSystem === 'madrasa') {
         if (grade === "মুমতায") stats.mumtaz++;
@@ -174,7 +174,7 @@ const ResultReports: React.FC = () => {
   const processedResults = useMemo(() => {
     const data = filteredStudents.map(student => {
       const studentResults = results.filter(r => r.student_id === student.id);
-      const metrics = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem);
+      const metrics = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, false, defaultPassMark, student.id);
       return {
         student,
         metrics

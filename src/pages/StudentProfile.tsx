@@ -209,7 +209,7 @@ const StudentProfile: React.FC = () => {
           hasFailed: false // Simplified for rank calculation
         }));
 
-        const { grade, rank } = calculateResultMetrics(studentResults, examSubjects, allStudentMetrics, gradingSystem);
+        const { grade, rank } = calculateResultMetrics(studentResults, examSubjects, allStudentMetrics, gradingSystem, false, 33, studentId);
         setLastExamGrade(grade);
         setLastExamRank(rank);
       } catch (error) {
@@ -265,7 +265,7 @@ const StudentProfile: React.FC = () => {
           }));
 
           const classSubjects = subjects.filter(s => s.classId === classId);
-          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem);
+          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem, false, 33, studentId);
           newRanks[key] = rank;
         } catch (error) {
           console.error("Error fetching rank for history:", error);
@@ -298,7 +298,7 @@ const StudentProfile: React.FC = () => {
       const examSubjects = subjects.filter(s => s.classId === examResults[0].class_id);
       
       // For rank, we'd ideally need all results for that exam, but here we just show metrics
-      const { totalMarks, percentage, grade } = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem);
+      const { totalMarks, percentage, grade } = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem, false, 33, studentId);
 
       return {
         academicYear: formatAcademicYear(ay),

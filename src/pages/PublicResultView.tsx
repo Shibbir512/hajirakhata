@@ -129,7 +129,7 @@ const PublicResultView: React.FC = () => {
 
         // Group by student for rank
         const studentsInClassSnap = await getDocs(query(collection(db, `organizations/${orgId}/students`), where("classId", "==", classId)));
-        const studentsInClass = studentsInClassSnap.docs.map(doc => doc.data() as Student);
+        const studentsInClass = studentsInClassSnap.docs.map(doc => doc.data() as Student).filter(s => s.isActive !== false);
 
         const metrics = studentsInClass.map(s => {
           const sResults = allResults.filter(r => r.student_id === s.id);
@@ -151,8 +151,8 @@ const PublicResultView: React.FC = () => {
   }, [orgId, studentId, examId, navigate]);
 
   const { totalMarks: calculatedTotalMarks, percentage, grade, rank, statusKey } = useMemo(() => 
-    calculateResultMetrics(results, subjects, allStudentResults, gradingSystem), 
-    [results, subjects, allStudentResults, gradingSystem]
+    calculateResultMetrics(results, subjects, allStudentResults, gradingSystem, false, 33, studentId), 
+    [results, subjects, allStudentResults, gradingSystem, studentId]
   );
 
   const handlePrint = () => {

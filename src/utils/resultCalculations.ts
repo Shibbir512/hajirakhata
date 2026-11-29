@@ -1,10 +1,11 @@
 export const calculateResultMetrics = (
   results: any[],
   subjects: any[],
-  allStudentResults?: { studentId: string; totalMarks: number; hasFailed: boolean }[],
+  allStudentResults?: { studentId: string; totalMarks: number; hasFailed?: boolean }[],
   gradingSystem: 'madrasa' | 'general' = 'madrasa',
-  strictFailing: boolean = true,
-  defaultPassMark: number = 33
+  _strictFailing: boolean = false,
+  defaultPassMark: number = 33,
+  targetStudentId?: string
 ) => {
   let totalMarks = 0;
   let totalFullMarks = 0;
@@ -27,14 +28,10 @@ export const calculateResultMetrics = (
   const percentage = totalFullMarks > 0 ? (totalMarks / totalFullMarks) * 100 : 0;
 
   let grade = "";
-  let isPassed = false;
+  let isPassed = percentage >= defaultPassMark;
 
   if (gradingSystem === 'general') {
-    isPassed = percentage >= defaultPassMark;
-    if (strictFailing && hasFailed) {
-      grade = "F";
-      isPassed = false;
-    } else if (percentage >= 80) grade = "A+";
+    if (percentage >= 80) grade = "A+";
     else if (percentage >= 70) grade = "A";
     else if (percentage >= 60) grade = "A-";
     else if (percentage >= 50) grade = "B";
@@ -45,11 +42,7 @@ export const calculateResultMetrics = (
       isPassed = false;
     }
   } else {
-    isPassed = percentage >= defaultPassMark;
-    if (strictFailing && hasFailed) {
-      grade = "রাসেব";
-      isPassed = false;
-    } else if (percentage >= 80) grade = "মুমতায";
+    if (percentage >= 80) grade = "মুমতায";
     else if (percentage >= 65) grade = "জায়্যিদ জিদ্দান";
     else if (percentage >= 50) grade = "জায়্যিদ";
     else if (percentage >= defaultPassMark) grade = "মকবুল";
@@ -60,11 +53,13 @@ export const calculateResultMetrics = (
   }
 
   let rank = "-";
-  if (allStudentResults) {
+  if (allStudentResults && allStudentResults.length > 0) {
     const sorted = [...allStudentResults].sort((a, b) => b.totalMarks - a.totalMarks);
-
-    const rankIndex = sorted.findIndex(r => r.studentId === (results[0]?.student_id));
-    if (rankIndex !== -1 && isPassed) {
+    const resolvedStudentId = targetStudentId || results[0]?.student_id;
+    const rankIndex = resolvedStudentId
+      ? sorted.findIndex((r) => r.studentId === resolvedStudentId)
+      : -1;
+    if (rankIndex !== -1) {
       rank = (rankIndex + 1).toString();
     }
   }

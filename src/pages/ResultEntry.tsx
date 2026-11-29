@@ -1758,7 +1758,7 @@ const ResultRow = React.memo(({
   };
 
   const studentResults = useMemo(() => results.filter((r: any) => r.student_id === student.id), [results, student.id]);
-  const { totalMarks, totalFullMarks, percentage, grade, rank } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem);
+  const { totalMarks, totalFullMarks, percentage, grade, rank } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, false, 33, student.id);
 
   return (
     <div className="flex border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
