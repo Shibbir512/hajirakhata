@@ -18,9 +18,16 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
-        includeAssets: ['icon.png'],
+        registerType: 'autoUpdate',
+        includeAssets: ['icon.png', 'apple-touch-icon.png', 'icon.svg'],
+        workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallbackDenylist: [/^\/api\//],
+        },
         manifest: {
+          id: "/",
           short_name: "হাজিরা খাতা",
           name: "হাজিরা খাতা",
           icons: [

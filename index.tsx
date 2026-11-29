@@ -7,9 +7,25 @@ import { registerSW } from 'virtual:pwa-register';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
   try {
-    registerSW({
+    // Also force any already-waiting service worker from older 'prompt' builds to activate immediately
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const reg of registrations) {
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        reg.update().catch(() => {});
+      }
+    }).catch(() => {});
+
+    const updateSW = registerSW({
+      immediate: true,
       onNeedRefresh() {
-        console.log('New content available. Please refresh to update.');
+        updateSW(true);
+      },
+      onRegisteredSW(_swUrl, r) {
+        if (r) {
+          r.update().catch(() => {});
+        }
       },
       onOfflineReady() {
         console.log('App ready to work offline');
