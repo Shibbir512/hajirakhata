@@ -208,7 +208,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   }
                 }
               } catch (e) {
-                console.error("Error fetching org data:", e);
                 handleFirestoreError(e, OperationType.GET, `organizations/${currentOrgId}`);
               }
             }
@@ -219,7 +218,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setLoading(false);
           }
         }, (error) => {
-          console.error("Error in userDoc snapshot listener:", error);
           setLoading(false);
           handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
         });

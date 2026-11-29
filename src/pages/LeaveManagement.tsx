@@ -118,6 +118,7 @@ const LeaveManagement: React.FC = () => {
     updateLeave,
     bulkUpdateLeaves,
     deleteLeave,
+    bulkDeleteLeaves,
     syncAllLeaves,
     isSyncing
   } = useLeaves(orgId, user);
@@ -137,20 +138,42 @@ const LeaveManagement: React.FC = () => {
   const [selectedAddTabLeaveIds, setSelectedAddTabLeaveIds] = useState<Set<string>>(new Set());
   const [selectedViewTabLeaveIds, setSelectedViewTabLeaveIds] = useState<Set<string>>(new Set());
 
-  // View Tab Filters
+  // View Tab Filters & Inline Bulk Edit Controls
   const [viewClassId, setViewClassId] = useState<string>("");
   const [viewSearchQuery, setViewSearchQuery] = useState("");
+  const [viewStatusFilter, setViewStatusFilter] = useState<string>("all");
+  const [inlineBulkStartDate, setInlineBulkStartDate] = useState<string>(getTodayISO());
+  const [inlineBulkStartTime, setInlineBulkStartTime] = useState<string>("06:00");
+  const [inlineBulkEndDate, setInlineBulkEndDate] = useState<string>(getTodayISO());
+  const [inlineBulkEndTime, setInlineBulkEndTime] = useState<string>("23:59");
+  const [inlineBulkStatus, setInlineBulkStatus] = useState<"unchanged" | "approved" | "pending" | "rejected">("unchanged");
+  const [isApplyingInlineBulk, setIsApplyingInlineBulk] = useState(false);
+
+  // Sync inline bulk form defaults when selection changes in the Leave List tab
+  useEffect(() => {
+    if (selectedViewTabLeaveIds.size > 0) {
+      const firstId = Array.from(selectedViewTabLeaveIds)[0];
+      const firstLeave = leaves.find((l) => l.id === firstId);
+      if (firstLeave) {
+        setInlineBulkStartDate(normalizeDateToISO(firstLeave.startDate || firstLeave.date) || getTodayISO());
+        setInlineBulkStartTime(firstLeave.startTime || "06:00");
+        setInlineBulkEndDate(normalizeDateToISO(firstLeave.endDate || firstLeave.date) || getTodayISO());
+        setInlineBulkEndTime(firstLeave.endTime || "23:59");
+      }
+    }
+  }, [selectedViewTabLeaveIds.size]);
 
   // Auto-sync on mount silently to repair any missed attendance updates
   useEffect(() => {
     if (orgId && leaves.length > 0) {
-      syncAllLeaves(true).catch(console.error);
+      syncAllLeaves(true).catch((err) => console.warn("Silent leave sync skipped:", err));
     }
   }, [orgId, leaves.length > 0]);
 
   // Unified Edit Modal & Delete Modal State
   const [editModal, setEditModal] = useState<EditModalState | null>(null);
   const [deletingLeave, setDeletingLeave] = useState<LeaveRecord | null>(null);
+  const [bulkDeletingIds, setBulkDeletingIds] = useState<string[] | null>(null);
 
   const openSingleEditModal = (leave: LeaveRecord) => {
     setEditModal({
@@ -365,7 +388,7 @@ const LeaveManagement: React.FC = () => {
             note: item.note,
             status: "approved"
           },
-          { revertRemovedDates: false, silent: toUpdateExisting.length > 1 }
+          { revertRemovedDates: true, silent: toUpdateExisting.length > 1 }
         );
         affectedIds.add(item.id);
       }
@@ -442,6 +465,56 @@ const LeaveManagement: React.FC = () => {
     setEditModal(null);
   };
 
+  const handleApplyInlineBulkDateAndStatus = async () => {
+    const ids = Array.from(selectedViewTabLeaveIds);
+    if (ids.length === 0) return;
+
+    if (!inlineBulkStartDate || !inlineBulkStartTime || !inlineBulkEndDate || !inlineBulkEndTime) {
+      toast.error("তারিখ ও সময় সঠিকভাবে নির্বাচন করুন");
+      return;
+    }
+    if (
+      !isStartBeforeOrEqualEnd(
+        inlineBulkStartDate,
+        inlineBulkStartTime,
+        inlineBulkEndDate,
+        inlineBulkEndTime
+      )
+    ) {
+      toast.error("শেষের তারিখ ও সময় শুরুর তারিখ ও সময়ের আগে হতে পারবে না!");
+      return;
+    }
+
+    setIsApplyingInlineBulk(true);
+    try {
+      const payload: Partial<LeaveRecord> = {
+        startDate: inlineBulkStartDate,
+        startTime: inlineBulkStartTime,
+        endDate: inlineBulkEndDate,
+        endTime: inlineBulkEndTime
+      };
+      if (inlineBulkStatus !== "unchanged") {
+        payload.status = inlineBulkStatus;
+      }
+      await bulkUpdateLeaves(ids, payload, { revertRemovedDates: true });
+      setSelectedViewTabLeaveIds(new Set());
+    } finally {
+      setIsApplyingInlineBulk(false);
+    }
+  };
+
+  const handleApplyInlineBulkStatusOnly = async (newStatus: "approved" | "pending" | "rejected") => {
+    const ids = Array.from(selectedViewTabLeaveIds);
+    if (ids.length === 0) return;
+    setIsApplyingInlineBulk(true);
+    try {
+      await bulkUpdateLeaves(ids, { status: newStatus }, { revertRemovedDates: true });
+      setSelectedViewTabLeaveIds(new Set());
+    } finally {
+      setIsApplyingInlineBulk(false);
+    }
+  };
+
   const handleQuickExtendOneDay = async (leave: LeaveRecord) => {
     const currentEnd = normalizeDateToISO(leave.endDate || leave.date) || getTodayISO();
     const nextEnd = addDaysToISO(currentEnd, 1);
@@ -474,12 +547,13 @@ const LeaveManagement: React.FC = () => {
     return cls ? cls.name : "অজানা শ্রেণি";
   };
 
-  // Group leaves by date for View Tab
-  const groupedLeaves = useMemo(() => {
-    const groups: { [key: string]: LeaveRecord[] } = {};
-
-    const filteredViewLeaves = leaves.filter((leave) => {
+  // Filtered leaves in View Tab
+  const filteredViewLeavesList = useMemo(() => {
+    return leaves.filter((leave) => {
       if (viewClassId && leave.classId !== viewClassId) return false;
+      if (viewStatusFilter !== "all" && (leave.status || "pending") !== viewStatusFilter) {
+        return false;
+      }
 
       if (viewSearchQuery) {
         const studentName = getStudentName(leave.studentId, leave.classId).toLowerCase();
@@ -503,8 +577,13 @@ const LeaveManagement: React.FC = () => {
 
       return true;
     });
+  }, [leaves, viewClassId, viewStatusFilter, viewSearchQuery, students]);
 
-    filteredViewLeaves.forEach((leave) => {
+  // Group leaves by date for View Tab
+  const groupedLeaves = useMemo(() => {
+    const groups: { [key: string]: LeaveRecord[] } = {};
+
+    filteredViewLeavesList.forEach((leave) => {
       const dateKey = leave.startDate || leave.date || "Unknown";
       if (!groups[dateKey]) {
         groups[dateKey] = [];
@@ -518,7 +597,7 @@ const LeaveManagement: React.FC = () => {
         date,
         leaves: groups[date]
       }));
-  }, [leaves, viewClassId, viewSearchQuery, students]);
+  }, [filteredViewLeavesList]);
 
   const todayLeavesList = useMemo(() => {
     return leaves.filter((leave) => isLeaveActiveNow(leave));
@@ -543,6 +622,13 @@ const LeaveManagement: React.FC = () => {
 
   const isAddFormDateRangeValid = isStartBeforeOrEqualEnd(startDate, startTime, endDate, endTime);
 
+  const isInlineBulkDateRangeValid = isStartBeforeOrEqualEnd(
+    inlineBulkStartDate,
+    inlineBulkStartTime,
+    inlineBulkEndDate,
+    inlineBulkEndTime
+  );
+
   const isEditModalDateRangeValid = editModal
     ? isStartBeforeOrEqualEnd(
         editModal.startDate,
@@ -560,6 +646,10 @@ const LeaveManagement: React.FC = () => {
         editModal.status
       )
     : false;
+
+  const allFilteredViewLeavesSelected =
+    filteredViewLeavesList.length > 0 &&
+    filteredViewLeavesList.every((l) => selectedViewTabLeaveIds.has(l.id));
 
   return (
     <div className="space-y-6 bg-[#F8FAFC] dark:bg-slate-900 min-h-screen p-4 sm:p-6">
@@ -1234,14 +1324,14 @@ const LeaveManagement: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: VIEW ALL LEAVES */}
+      {/* TAB 3: VIEW ALL LEAVES (LEAVE LIST WITH COMPREHENSIVE BULK EDIT INTERFACE) */}
       {activeTab === "view" && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700 mb-6">
-            <div className="flex flex-col sm:flex-row justify-between items-end gap-6">
-              <div className="flex-1 w-full space-y-2">
+          <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <div className="space-y-2">
                 <label className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                  শ্রেণি ফিল্টার (ঐচ্ছিক)
+                  শ্রেণি ফিল্টার
                 </label>
                 <ClassSelect
                   value={viewClassId}
@@ -1253,7 +1343,23 @@ const LeaveManagement: React.FC = () => {
                 />
               </div>
 
-              <div className="flex-[2] w-full space-y-2">
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  স্ট্যাটাস ফিল্টার
+                </label>
+                <select
+                  value={viewStatusFilter}
+                  onChange={(e) => setViewStatusFilter(e.target.value)}
+                  className="w-full text-sm font-medium text-slate-700 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-3 px-4 focus:border-[#0F5C7A] focus:ring-2 focus:ring-[#0F5C7A]/20 transition-all outline-none"
+                >
+                  <option value="all">সকল স্ট্যাটাস</option>
+                  <option value="approved">অনুমোদিত</option>
+                  <option value="pending">অপেক্ষমান</option>
+                  <option value="rejected">বাতিল</option>
+                </select>
+              </div>
+
+              <div className="space-y-2">
                 <label className="text-sm font-bold text-slate-700 dark:text-slate-200">
                   শিক্ষার্থী খুঁজুন
                 </label>
@@ -1264,34 +1370,233 @@ const LeaveManagement: React.FC = () => {
                     placeholder="নাম, রোল বা আইডি দিয়ে খুঁজুন..."
                     value={viewSearchQuery}
                     onChange={(e) => setViewSearchQuery(e.target.value)}
-                    className="w-full text-base font-medium text-slate-700 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-12 rounded-xl py-3 focus:border-[#0F5C7A] focus:ring-2 focus:ring-[#0F5C7A]/20 transition-all outline-none"
+                    className="w-full text-sm sm:text-base font-medium text-slate-700 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-12 rounded-xl py-3 focus:border-[#0F5C7A] focus:ring-2 focus:ring-[#0F5C7A]/20 transition-all outline-none"
                   />
                 </div>
               </div>
             </div>
 
-            {selectedViewTabLeaveIds.size > 0 && (
-              <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                <span className="text-sm font-bold text-[#0F5C7A] dark:text-emerald-400">
-                  {toBengaliNumber(selectedViewTabLeaveIds.size)} টি ছুটি নির্বাচিত
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setSelectedViewTabLeaveIds(new Set())}
-                    className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
-                  >
-                    নির্বাচন বাতিল
-                  </button>
-                  <button
-                    onClick={() => {
-                      const targets = leaves.filter((l) => selectedViewTabLeaveIds.has(l.id));
-                      openBulkEditModal(targets);
+            {/* Select All & Summary Bar */}
+            {filteredViewLeavesList.length > 0 && (
+              <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2.5 text-sm font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredViewLeavesSelected}
+                    onChange={() => {
+                      if (allFilteredViewLeavesSelected) {
+                        setSelectedViewTabLeaveIds(new Set());
+                      } else {
+                        setSelectedViewTabLeaveIds(
+                          new Set(filteredViewLeavesList.map((l) => l.id))
+                        );
+                      }
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F5C7A] text-white hover:bg-[#0C4A62] shadow-sm"
+                    className="w-4 h-4 rounded border-slate-300 text-[#0F5C7A] focus:ring-[#0F5C7A] cursor-pointer"
+                  />
+                  <span>
+                    সকল ছুটি নির্বাচন করুন ({toBengaliNumber(filteredViewLeavesList.length)} টি)
+                  </span>
+                </label>
+
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  একাধিক ছুটির তারিখ, সময় বা স্ট্যাটাস একসাথে পরিবর্তন করতে চেকবক্সে টিক দিন
+                </span>
+              </div>
+            )}
+
+            {/* DEDICATED BULK EDIT INTERFACE IN LEAVE LIST TAB */}
+            {selectedViewTabLeaveIds.size > 0 && (
+              <div className="mt-5 p-5 rounded-2xl bg-[#0F5C7A]/5 dark:bg-slate-900/90 border-2 border-[#0F5C7A]/30 dark:border-emerald-500/40 space-y-4 animate-in fade-in duration-200">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#0F5C7A]/15 dark:border-slate-700">
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-3 py-1 rounded-full bg-[#0F5C7A] text-white text-xs font-bold">
+                      {toBengaliNumber(selectedViewTabLeaveIds.size)} টি নির্বাচিত
+                    </span>
+                    <h4 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">
+                      বাল্ক এডিট প্যানেল (একসাথে তারিখ, সময় বা স্ট্যাটাস আপডেট করুন)
+                    </h4>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets = leaves.filter((l) => selectedViewTabLeaveIds.has(l.id));
+                        openBulkEditModal(targets);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-[#0F5C7A] dark:text-emerald-300 border border-[#0F5C7A]/30 dark:border-emerald-500/40 hover:bg-[#0F5C7A] hover:text-white transition-colors"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      পপআপ মডালে খুলুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBulkDeletingIds(Array.from(selectedViewTabLeaveIds))}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50 hover:bg-rose-600 hover:text-white transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      নির্বাচিতগুলো মুছুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedViewTabLeaveIds(new Set())}
+                      className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-xl transition-colors"
+                    >
+                      বাতিল
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Simultaneous Status Update Bar */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300 mr-1">
+                    এক ক্লিকে স্ট্যাটাস পরিবর্তন:
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isApplyingInlineBulk}
+                    onClick={() => handleApplyInlineBulkStatusOnly("approved")}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs disabled:opacity-50"
                   >
-                    <Edit className="w-3.5 h-3.5" />
-                    নির্বাচিতদের তারিখ ও সময় পরিবর্তন
+                    সবগুলো অনুমোদিত করুন
                   </button>
+                  <button
+                    type="button"
+                    disabled={isApplyingInlineBulk}
+                    onClick={() => handleApplyInlineBulkStatusOnly("pending")}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-white hover:bg-amber-600 transition-colors shadow-xs disabled:opacity-50"
+                  >
+                    সবগুলো অপেক্ষমান করুন
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isApplyingInlineBulk}
+                    onClick={() => handleApplyInlineBulkStatusOnly("rejected")}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors shadow-xs disabled:opacity-50"
+                  >
+                    সবগুলো বাতিল করুন
+                  </button>
+                </div>
+
+                {/* Simultaneous Date, Time & Status Controls */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end pt-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      শুরুর তারিখ
+                    </label>
+                    <input
+                      type="date"
+                      value={inlineBulkStartDate}
+                      onChange={(e) => setInlineBulkStartDate(e.target.value)}
+                      className="w-full text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 focus:border-[#0F5C7A] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      শুরুর সময়
+                    </label>
+                    <input
+                      type="time"
+                      value={inlineBulkStartTime}
+                      onChange={(e) => setInlineBulkStartTime(e.target.value)}
+                      className="w-full text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 focus:border-[#0F5C7A] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      শেষ তারিখ
+                    </label>
+                    <input
+                      type="date"
+                      value={inlineBulkEndDate}
+                      onChange={(e) => setInlineBulkEndDate(e.target.value)}
+                      className="w-full text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 focus:border-[#0F5C7A] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      শেষ সময়
+                    </label>
+                    <input
+                      type="time"
+                      value={inlineBulkEndTime}
+                      onChange={(e) => setInlineBulkEndTime(e.target.value)}
+                      className="w-full text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 focus:border-[#0F5C7A] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      স্ট্যাটাস আপডেট
+                    </label>
+                    <select
+                      value={inlineBulkStatus}
+                      onChange={(e) => setInlineBulkStatus(e.target.value as any)}
+                      className="w-full text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl py-2 px-3 focus:border-[#0F5C7A] outline-none"
+                    >
+                      <option value="unchanged">অপরিবর্তিত রাখুন</option>
+                      <option value="approved">অনুমোদিত</option>
+                      <option value="pending">অপেক্ষমান</option>
+                      <option value="rejected">বাতিল</option>
+                    </select>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      disabled={!isInlineBulkDateRangeValid || isApplyingInlineBulk}
+                      onClick={handleApplyInlineBulkDateAndStatus}
+                      className={clsx(
+                        "w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-1.5",
+                        isInlineBulkDateRangeValid && !isApplyingInlineBulk
+                          ? "bg-[#0F5C7A] text-white hover:bg-[#0C4A62]"
+                          : "bg-slate-200 dark:bg-slate-700 text-slate-400 cursor-not-allowed"
+                      )}
+                    >
+                      <CheckCircle className="w-4 h-4" />
+                      {isApplyingInlineBulk ? "আপডেট হচ্ছে..." : "তারিখ ও স্ট্যাটাস প্রয়োগ করুন"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Date Adjust Chips inside Inline Bulk Bar */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    দ্রুত তারিখ সমন্বয়:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInlineBulkEndDate(addDaysToISO(inlineBulkEndDate, 1))}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60 hover:bg-emerald-50"
+                  >
+                    +১ দিন বাড়ান
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInlineBulkEndDate(addDaysToISO(inlineBulkEndDate, -1))}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 hover:bg-amber-50"
+                  >
+                    -১ দিন কমান
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = getTodayISO();
+                      setInlineBulkStartDate(today);
+                      setInlineBulkStartTime("06:00");
+                      setInlineBulkEndDate(today);
+                      setInlineBulkEndTime("23:59");
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                  >
+                    আজ সারাদিন
+                  </button>
+
+                  {!isInlineBulkDateRangeValid && (
+                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1 ml-auto">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      শেষের তারিখ ও সময় শুরুর আগে হতে পারবে না!
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -1375,105 +1680,111 @@ const LeaveManagement: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-50 dark:divide-slate-700/50">
-                        {group.leaves.map((leave) => (
-                          <tr
-                            key={leave.id}
-                            className="hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors"
-                          >
-                            <td className="py-4 px-4">
-                              <input
-                                type="checkbox"
-                                checked={selectedViewTabLeaveIds.has(leave.id)}
-                                onChange={() => {
-                                  const next = new Set(selectedViewTabLeaveIds);
-                                  if (next.has(leave.id)) next.delete(leave.id);
-                                  else next.add(leave.id);
-                                  setSelectedViewTabLeaveIds(next);
-                                }}
-                                className="w-4 h-4 rounded border-slate-300 text-[#0F5C7A] focus:ring-[#0F5C7A] cursor-pointer"
-                              />
-                            </td>
-                            <td className="py-4 px-6 text-sm text-slate-600 dark:text-slate-300">
-                              {getClassName(leave.classId)}
-                            </td>
-                            <td className="py-4 px-6 text-sm font-medium text-slate-700 dark:text-slate-200">
-                              {toBengaliNumber(getStudentRoll(leave.studentId, leave.classId))}
-                            </td>
-                            <td className="py-4 px-6">
-                              <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                                {getStudentName(leave.studentId, leave.classId)}
-                              </div>
-                              <div className="text-xs text-slate-400 font-mono mt-0.5">
-                                {students[leave.classId]?.find((s) => s.id === leave.studentId)
-                                  ?.studentUid || ""}
-                              </div>
-                              {leave.note && (
-                                <div className="inline-flex items-center mt-1.5 px-2.5 py-1 bg-[#0F5C7A]/5 dark:bg-emerald-500/10 border border-[#0F5C7A]/10 dark:border-emerald-500/20 rounded-md">
-                                  <span className="text-[11px] font-semibold text-[#0F5C7A] dark:text-emerald-300">
-                                    {leave.note}
-                                  </span>
-                                </div>
+                        {group.leaves.map((leave) => {
+                          const isRowSelected = selectedViewTabLeaveIds.has(leave.id);
+                          return (
+                            <tr
+                              key={leave.id}
+                              className={clsx(
+                                "hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors",
+                                isRowSelected && "bg-blue-50/60 dark:bg-blue-900/20"
                               )}
-                            </td>
-                            <td className="py-4 px-6 text-sm text-slate-600 dark:text-slate-300">
-                              {leave.startDate && leave.endDate ? (
-                                <div>
-                                  <div>
-                                    {toBengaliDate(leave.startDate)}{" "}
-                                    {leave.startTime && `(${toBengaliNumber(leave.startTime)})`}
-                                  </div>
-                                  <div className="text-xs text-slate-400">থেকে</div>
-                                  <div>
-                                    {toBengaliDate(leave.endDate)}{" "}
-                                    {leave.endTime && `(${toBengaliNumber(leave.endTime)})`}
-                                  </div>
+                            >
+                              <td className="py-4 px-4">
+                                <input
+                                  type="checkbox"
+                                  checked={isRowSelected}
+                                  onChange={() => {
+                                    const next = new Set(selectedViewTabLeaveIds);
+                                    if (next.has(leave.id)) next.delete(leave.id);
+                                    else next.add(leave.id);
+                                    setSelectedViewTabLeaveIds(next);
+                                  }}
+                                  className="w-4 h-4 rounded border-slate-300 text-[#0F5C7A] focus:ring-[#0F5C7A] cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-4 px-6 text-sm text-slate-600 dark:text-slate-300">
+                                {getClassName(leave.classId)}
+                              </td>
+                              <td className="py-4 px-6 text-sm font-medium text-slate-700 dark:text-slate-200">
+                                {toBengaliNumber(getStudentRoll(leave.studentId, leave.classId))}
+                              </td>
+                              <td className="py-4 px-6">
+                                <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                                  {getStudentName(leave.studentId, leave.classId)}
                                 </div>
-                              ) : (
-                                <div>{toBengaliDate(leave.date || "")}</div>
-                              )}
-                            </td>
-                            <td className="py-4 px-6">
-                              <select
-                                value={leave.status || "pending"}
-                                onChange={(e) =>
-                                  updateLeave(leave.id, { status: e.target.value as any })
-                                }
-                                className={clsx(
-                                  "text-xs font-bold px-3 py-1.5 rounded-full border outline-none cursor-pointer transition-colors",
-                                  (!leave.status || leave.status === "pending") &&
-                                    "bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
-                                  leave.status === "approved" &&
-                                    "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
-                                  leave.status === "rejected" &&
-                                    "bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700"
+                                <div className="text-xs text-slate-400 font-mono mt-0.5">
+                                  {students[leave.classId]?.find((s) => s.id === leave.studentId)
+                                    ?.studentUid || ""}
+                                </div>
+                                {leave.note && (
+                                  <div className="inline-flex items-center mt-1.5 px-2.5 py-1 bg-[#0F5C7A]/5 dark:bg-emerald-500/10 border border-[#0F5C7A]/10 dark:border-emerald-500/20 rounded-md">
+                                    <span className="text-[11px] font-semibold text-[#0F5C7A] dark:text-emerald-300">
+                                      {leave.note}
+                                    </span>
+                                  </div>
                                 )}
-                              >
-                                <option value="pending">অপেক্ষমান</option>
-                                <option value="approved">অনুমোদিত</option>
-                                <option value="rejected">বাতিল</option>
-                              </select>
-                            </td>
-                            <td className="py-4 px-6 text-right">
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  onClick={() => openSingleEditModal(leave)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-900/30 hover:bg-blue-100 rounded-lg transition-colors"
-                                  title="তারিখ ও সময় এডিট করুন"
+                              </td>
+                              <td className="py-4 px-6 text-sm text-slate-600 dark:text-slate-300">
+                                {leave.startDate && leave.endDate ? (
+                                  <div>
+                                    <div>
+                                      {toBengaliDate(leave.startDate)}{" "}
+                                      {leave.startTime && `(${toBengaliNumber(leave.startTime)})`}
+                                    </div>
+                                    <div className="text-xs text-slate-400">থেকে</div>
+                                    <div>
+                                      {toBengaliDate(leave.endDate)}{" "}
+                                      {leave.endTime && `(${toBengaliNumber(leave.endTime)})`}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div>{toBengaliDate(leave.date || "")}</div>
+                                )}
+                              </td>
+                              <td className="py-4 px-6">
+                                <select
+                                  value={leave.status || "pending"}
+                                  onChange={(e) =>
+                                    updateLeave(leave.id, { status: e.target.value as any })
+                                  }
+                                  className={clsx(
+                                    "text-xs font-bold px-3 py-1.5 rounded-full border outline-none cursor-pointer transition-colors",
+                                    (!leave.status || leave.status === "pending") &&
+                                      "bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
+                                    leave.status === "approved" &&
+                                      "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700",
+                                    leave.status === "rejected" &&
+                                      "bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700"
+                                  )}
                                 >
-                                  <Edit className="w-3.5 h-3.5" />
-                                  এডিট
-                                </button>
-                                <button
-                                  onClick={() => setDeletingLeave(leave)}
-                                  className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                                  title="মুছে ফেলুন"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                  <option value="pending">অপেক্ষমান</option>
+                                  <option value="approved">অনুমোদিত</option>
+                                  <option value="rejected">বাতিল</option>
+                                </select>
+                              </td>
+                              <td className="py-4 px-6 text-right">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    onClick={() => openSingleEditModal(leave)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-900/30 hover:bg-blue-100 rounded-lg transition-colors"
+                                    title="তারিখ ও সময় এডিট করুন"
+                                  >
+                                    <Edit className="w-3.5 h-3.5" />
+                                    এডিট
+                                  </button>
+                                  <button
+                                    onClick={() => setDeletingLeave(leave)}
+                                    className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
+                                    title="মুছে ফেলুন"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1826,9 +2137,50 @@ const LeaveManagement: React.FC = () => {
           </div>,
           document.body
         )}
+
+      {/* Bulk Delete Modal */}
+      {bulkDeletingIds &&
+        bulkDeletingIds.length > 0 &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100 dark:border-slate-700">
+              <div className="p-6 text-center">
+                <div className="w-16 h-16 bg-rose-100 dark:bg-rose-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Trash2 className="w-8 h-8 text-rose-600 dark:text-rose-400" />
+                </div>
+                <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">
+                  {toBengaliNumber(bulkDeletingIds.length)} টি ছুটি মুছে ফেলবেন?
+                </h3>
+                <p className="text-slate-500 dark:text-slate-400 mb-6 text-sm">
+                  আপনি কি নিশ্চিত যে নির্বাচিত {toBengaliNumber(bulkDeletingIds.length)} টি ছুটির রেকর্ড একসাথে মুছে ফেলতে চান? মুছে ফেললে সংশ্লিষ্ট দিনের হাজিরা স্বয়ংক্রিয়ভাবে সমন্বয় হবে।
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setBulkDeletingIds(null)}
+                    className="flex-1 py-3 rounded-xl font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+                  >
+                    বাতিল
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await bulkDeleteLeaves(bulkDeletingIds);
+                      setSelectedViewTabLeaveIds(new Set());
+                      setBulkDeletingIds(null);
+                    }}
+                    className="flex-1 py-3 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-md shadow-rose-600/20"
+                  >
+                    সব মুছে ফেলুন
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
 
 export default LeaveManagement;
+
 

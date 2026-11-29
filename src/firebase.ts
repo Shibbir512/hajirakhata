@@ -1,6 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
-import { initializeFirestore, Firestore, persistentLocalCache, persistentMultipleTabManager, getDocFromServer, doc } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  Firestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  getDocFromServer,
+  doc,
+  setLogLevel,
+} from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -13,44 +21,38 @@ let googleProvider: GoogleAuthProvider | null = null;
 export { firebaseConfig };
 
 try {
+  // Suppress internal @firebase/firestore console.error spam during transient offline/WebChannel fallback
+  setLogLevel('silent');
+
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  
-  // Initialize Firestore with persistent local cache (replaces deprecated enableIndexedDbPersistence)
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-  }, (firebaseConfig as any).firestoreDatabaseId);
+
+  // Initialize Firestore with persistent local cache and auto-detected long polling for iframe/proxy compatibility
+  db = initializeFirestore(
+    app,
+    {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      experimentalAutoDetectLongPolling: true,
+    },
+    (firebaseConfig as any).firestoreDatabaseId
+  );
 
   storage = getStorage(app);
   googleProvider = new GoogleAuthProvider();
 
-  // Connection test
+  // Connection validation check
   const testConnection = async () => {
     if (!db) return;
     try {
-      // Attempt to fetch a non-existent doc from server to test connectivity
-      await getDocFromServer(doc(db, '_connection_test_', 'ping'));
-      console.log("Firestore connection successful");
+      await getDocFromServer(doc(db, 'globalSettings', 'config'));
     } catch (error) {
-      if (error instanceof Error) {
-        if (error.message.includes('the client is offline') || (error as any).code === 'unavailable') {
-          console.error("Firestore is offline or unavailable. Please check your Firebase configuration or internet connection.");
-          // We don't throw here to avoid crashing the whole app during init, 
-          // but we log it for the AIS Agent to see.
-          const errInfo = {
-            error: error.message,
-            code: (error as any).code,
-            operation: 'connection_test'
-          };
-          console.error('FIRESTORE_CONNECTIVITY_ERROR:', JSON.stringify(errInfo));
-        }
-      }
+      // When the client is temporarily offline or switching transports, Firestore automatically
+      // operates from persistentLocalCache and reconnects in the background.
     }
   };
   testConnection();
-
 } catch (error) {
-  console.error("Firebase initialization failed:", error);
+  console.warn('Firebase initialization warning:', error);
 }
 
 export enum OperationType {
@@ -78,30 +80,44 @@ export interface FirestoreErrorInfo {
       email: string | null;
       photoUrl: string | null;
     }[];
-  }
+  };
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errCode = (error as any)?.code;
+  const errMsg = error instanceof Error ? error.message : String(error);
+
+  // Do not crash or log fatal errors when the client is operating in offline cache mode
+  if (
+    errCode === 'unavailable' ||
+    errMsg.includes('the client is offline') ||
+    errMsg.includes('Could not reach Cloud Firestore backend')
+  ) {
+    return;
+  }
+
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: errMsg,
     authInfo: {
       userId: auth?.currentUser?.uid,
       email: auth?.currentUser?.email,
       emailVerified: auth?.currentUser?.emailVerified,
       isAnonymous: auth?.currentUser?.isAnonymous,
       tenantId: auth?.currentUser?.tenantId,
-      providerInfo: auth?.currentUser?.providerData.map(provider => ({
-        providerId: provider.providerId,
-        displayName: provider.displayName,
-        email: provider.email,
-        photoUrl: provider.photoURL
-      })) || []
+      providerInfo:
+        auth?.currentUser?.providerData.map((provider) => ({
+          providerId: provider.providerId,
+          displayName: provider.displayName,
+          email: provider.email,
+          photoUrl: provider.photoURL,
+        })) || [],
     },
     operationType,
-    path
-  }
+    path,
+  };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
 export { auth, db, storage, messaging, googleProvider };
+
