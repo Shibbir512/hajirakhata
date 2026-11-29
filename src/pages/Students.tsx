@@ -22,6 +22,8 @@ const CustomFieldsModal = lazy(() => import("../components/CustomFieldsModal"));
 const CsvImportInstructionsModal = lazy(() => import("../components/CsvImportInstructionsModal"));
 const ImageModal = lazy(() => import("../components/ImageModal"));
 const StudentPromotionModal = lazy(() => import("../components/StudentPromotionModal"));
+const StudentCsvReconcileModal = lazy(() => import("../components/StudentCsvReconcileModal"));
+import type { ImportedCsvStudentRow } from "../components/StudentCsvReconcileModal";
 
 // Bengali character normalization
 const normalizeBengali = (text: string) => {
@@ -36,7 +38,7 @@ const Students: React.FC = () => {
   const { user, orgId, role, orgName } = useAuth();
   const { classes } = useClasses(orgId, user, role);
   const { academicYears } = useAcademicYears(orgId, user);
-  const { students, addStudent, updateStudent, archiveStudent, restoreStudent, permanentDeleteStudent, bulkAddStudents, deleteAllArchivedStudents, promoteStudents } =
+  const { students, addStudent, updateStudent, bulkReconcileStudents, archiveStudent, restoreStudent, permanentDeleteStudent, bulkAddStudents, deleteAllArchivedStudents, promoteStudents } =
     useStudents(orgId, user, role);
 
   const [viewingStudent, setViewingStudent] = useState<Student | null>(null);
@@ -61,6 +63,7 @@ const Students: React.FC = () => {
   const [isPromotionModalOpen, setIsPromotionModalOpen] = useState(false);
   const [isCustomFieldsModalOpen, setIsCustomFieldsModalOpen] = useState(false);
   const [isCsvInstructionsModalOpen, setIsCsvInstructionsModalOpen] = useState(false);
+  const [pendingCsvReconcileRows, setPendingCsvReconcileRows] = useState<ImportedCsvStudentRow[] | null>(null);
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const actionMenuRef = useRef<HTMLDivElement>(null);
@@ -219,13 +222,17 @@ const Students: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file || !selectedClassId) return;
 
+    const existingActiveClassStudents = (students[selectedClassId] || []).filter(
+      (s) => s.isActive !== false
+    );
+
     if (file.type === "text/csv" || file.name.endsWith(".csv")) {
       const { default: Papa } = await import("papaparse");
       Papa.parse(file, {
         header: true,
         skipEmptyLines: true,
         complete: (results) => {
-          const studentsList = results.data.map((row: any) => {
+          const studentsList: ImportedCsvStudentRow[] = results.data.map((row: any) => {
             // Normalize keys to handle things like "১. নাম (Name)" or "Phone Number"
             const normalizedRow: Record<string, string> = {};
             Object.keys(row).forEach(key => {
@@ -234,6 +241,8 @@ const Students: React.FC = () => {
             });
 
             const name = normalizedRow['নাম'] || normalizedRow['name'] || normalizedRow['শিক্ষার্থীর নাম'] || normalizedRow['student name'] || row['নাম'] || row['Name'] || row['name'];
+            const rollRaw = normalizedRow['রোল'] || normalizedRow['roll'] || normalizedRow['ক্রম'] || row['রোল'] || row['Roll'] || row['roll'];
+            const uidRaw = normalizedRow['শিক্ষার্থী আইডি'] || normalizedRow['ইউনিক আইডি'] || normalizedRow['আইডি'] || normalizedRow['studentuid'] || normalizedRow['uid'] || normalizedRow['id'] || row['শিক্ষার্থী আইডি'] || row['ID'];
             const fatherName = normalizedRow['পিতার নাম'] || normalizedRow['fathername'] || normalizedRow['father name'] || normalizedRow['পিতা'] || row['পিতার নাম'] || row['Father Name'] || row['fatherName'];
             const phone = normalizedRow['ফোন নম্বর'] || normalizedRow['ফোন'] || normalizedRow['phone'] || normalizedRow['mobile'] || row['ফোন নম্বর'] || row['Phone'] || row['phone'];
             const address = normalizedRow['ঠিকানা'] || normalizedRow['address'] || row['ঠিকানা'] || row['Address'] || row['address'];
@@ -260,8 +269,12 @@ const Students: React.FC = () => {
                finalAddress = temp;
             }
 
+            const parsedRoll = rollRaw ? Number(toEnglishNumber(String(rollRaw).trim())) : undefined;
+
             return {
               name: (name || (!hasRecognizedHeader ? values[0] : "") || "").trim(),
+              roll: parsedRoll !== undefined && !isNaN(parsedRoll) ? parsedRoll : undefined,
+              studentUid: uidRaw ? String(uidRaw).trim() : undefined,
               fatherName: (fatherName || (!hasRecognizedHeader ? values[1] : "") || "").trim(),
               phone: finalPhone,
               address: finalAddress,
@@ -269,7 +282,11 @@ const Students: React.FC = () => {
             };
           }).filter(s => s.name && s.name !== "");
           
-          bulkAddStudents(selectedClassId, studentsList);
+          if (existingActiveClassStudents.length > 0 && studentsList.length > 0) {
+            setPendingCsvReconcileRows(studentsList);
+          } else {
+            bulkAddStudents(selectedClassId, studentsList);
+          }
         },
       });
     } else if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
@@ -277,19 +294,24 @@ const Students: React.FC = () => {
       const arrayBuffer = await file.arrayBuffer();
       const result = await mammoth.extractRawText({ arrayBuffer });
       const lines = result.value.split("\n");
-      const studentsList = lines.map(line => {
+      const studentsList: ImportedCsvStudentRow[] = lines.map(line => {
         const [name, fatherName, phone, address, bloodGroup] = line.split(",");
         return { 
-          name: name?.trim(), 
+          name: (name || "").trim(), 
           fatherName: fatherName?.trim(), 
           phone: phone?.trim(), 
           address: address?.trim(),
           bloodGroup: bloodGroup?.trim()
         };
       }).filter(s => s.name);
-      bulkAddStudents(selectedClassId, studentsList);
+
+      if (existingActiveClassStudents.length > 0 && studentsList.length > 0) {
+        setPendingCsvReconcileRows(studentsList);
+      } else {
+        bulkAddStudents(selectedClassId, studentsList);
+      }
     } else {
-      toast.error("Unsupported file type. Please upload a CSV or DOCX file.");
+      toast.error("অসমর্থিত ফাইল ফরম্যাট। অনুগ্রহ করে CSV বা DOCX ফাইল আপলোড করুন।");
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -1161,6 +1183,43 @@ const Students: React.FC = () => {
           <CsvImportInstructionsModal
             isOpen={isCsvInstructionsModalOpen}
             onClose={() => setIsCsvInstructionsModalOpen(false)}
+          />
+        )}
+
+        {pendingCsvReconcileRows && selectedClassId && (
+          <StudentCsvReconcileModal
+            isOpen={!!pendingCsvReconcileRows}
+            onClose={() => setPendingCsvReconcileRows(null)}
+            importedRows={pendingCsvReconcileRows}
+            existingStudents={(students[selectedClassId] || []).filter(
+              (s) => s.isActive !== false
+            )}
+            className={
+              classes.find((c) => c.id === selectedClassId)?.name || "নির্বাচিত শ্রেণি"
+            }
+            onSingleStudentUpdate={async (studentId, data) => {
+              await bulkReconcileStudents([{ studentId, data }], true);
+            }}
+            onConfirmReconciliation={async ({ updates, newStudents }) => {
+              if (updates.length > 0) {
+                await bulkReconcileStudents(updates, true);
+              }
+              if (newStudents.length > 0) {
+                await bulkAddStudents(selectedClassId, newStudents);
+              }
+              if (updates.length > 0 && newStudents.length > 0) {
+                toast.success(
+                  `${toBengaliNumber(updates.length)} জন শিক্ষার্থীর তথ্য ডাটাবেসে সমন্বয় এবং ${toBengaliNumber(newStudents.length)} জন নতুন শিক্ষার্থী যুক্ত করা হয়েছে!`
+                );
+              } else if (updates.length > 0) {
+                toast.success(
+                  `ডাটাবেসে ${toBengaliNumber(updates.length)} জন শিক্ষার্থীর নাম ও তথ্য উৎস ফাইল অনুযায়ী আপডেট করা হয়েছে!`
+                );
+              } else if (newStudents.length === 0) {
+                toast.success("সকল শিক্ষার্থীর নামের মিল নিশ্চিত করা হয়েছে।");
+              }
+              setPendingCsvReconcileRows(null);
+            }}
           />
         )}
 

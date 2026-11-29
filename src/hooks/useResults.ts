@@ -238,5 +238,73 @@ export const useResults = (orgId: string | null, user: any, academicYearId: stri
     [user, orgId],
   );
 
-  return { results, resultsConfig, saveResultsConfig, loading, saveResult, publishResults, hideResults, deleteResults };
+  const bulkSaveResults = useCallback(
+    async (items: Partial<Result>[]) => {
+      if (!user || !db || !orgId || items.length === 0) return;
+      try {
+        const existingMap = new Map<string, Result>();
+        results.forEach((r) => {
+          if (r.id) existingMap.set(r.id, r);
+        });
+
+        const promises = items.map(async (item) => {
+          const resultId =
+            item.id ||
+            `result-${academicYearId}-${examId}-${classId}-${item.student_id}-${item.subject_id}`;
+          const docPath = `organizations/${orgId}/results/${resultId}`;
+          const resultRef = doc(db, docPath);
+          const existingData = existingMap.get(resultId);
+
+          const resultToSave: any = {
+            ...item,
+            id: resultId,
+            institution_id: orgId,
+            status:
+              item.status ||
+              (existingData?.isDeleted ? "draft" : existingData?.status) ||
+              "draft",
+            isDeleted: false,
+            updated_by: user.uid,
+            updated_at: Date.now(),
+          };
+
+          Object.keys(resultToSave).forEach((key) => {
+            if (resultToSave[key] === undefined) {
+              delete resultToSave[key];
+            }
+          });
+
+          if (!existingData) {
+            resultToSave.created_by = user.uid;
+            resultToSave.created_at = Date.now();
+            resultToSave.version = 1;
+          } else {
+            resultToSave.version = (existingData.version || 1) + 1;
+          }
+
+          return setDoc(resultRef, resultToSave, { merge: true });
+        });
+
+        await Promise.all(promises);
+        toast.success("সকল শিক্ষার্থীর নম্বর সফলভাবে ইমপোর্ট ও সংরক্ষণ করা হয়েছে!");
+      } catch (error) {
+        console.error("Error in bulkSaveResults:", error);
+        toast.error("বাল্ক ফলাফল সংরক্ষণ করতে সমস্যা হয়েছে।");
+      }
+    },
+    [user, orgId, academicYearId, examId, classId, results]
+  );
+
+  return {
+    results,
+    resultsConfig,
+    saveResultsConfig,
+    loading,
+    saveResult,
+    bulkSaveResults,
+    publishResults,
+    hideResults,
+    deleteResults,
+  };
 };
+

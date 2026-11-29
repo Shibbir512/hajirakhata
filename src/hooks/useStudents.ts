@@ -517,5 +517,56 @@ export const useStudents = (orgId: string | null, user: any, role: string | null
     [user, orgId, role]
   );
 
-  return { students, addStudent, updateStudent, archiveStudent, restoreStudent, permanentDeleteStudent, bulkAddStudents, deleteAllArchivedStudents, promoteStudents };
+  const bulkReconcileStudents = useCallback(
+    async (
+      updates: { studentId: string; data: Partial<Student> }[],
+      silent: boolean = false
+    ) => {
+      if (!user || !db || !orgId || updates.length === 0) return;
+      try {
+        const batch = writeBatch(db);
+        const allFlat = Object.values(students).flat();
+
+        updates.forEach(({ studentId, data }) => {
+          const cleanData = Object.fromEntries(
+            Object.entries(data).filter(([_, v]) => v !== undefined)
+          );
+          const existing = allFlat.find((s) => s.id === studentId);
+          const nextVersion = (existing?.version || 1) + 1;
+          const studentRef = doc(db, `organizations/${orgId}/students`, studentId);
+          batch.update(studentRef, {
+            ...cleanData,
+            version: nextVersion,
+          });
+        });
+
+        await batch.commit();
+        if (!silent) {
+          toast.success(
+            `${toBengaliNumber(updates.length)} জন শিক্ষার্থীর ডাটাবেস রেকর্ড শিট অনুযায়ী আপডেট করা হয়েছে!`
+          );
+        }
+      } catch (error) {
+        console.error("Error in bulkReconcileStudents:", error);
+        if (!silent) {
+          toast.error("ডাটাবেসে শিক্ষার্থীর নাম আপডেট করতে সমস্যা হয়েছে।");
+        }
+      }
+    },
+    [user, orgId, students]
+  );
+
+  return {
+    students,
+    addStudent,
+    updateStudent,
+    bulkReconcileStudents,
+    archiveStudent,
+    restoreStudent,
+    permanentDeleteStudent,
+    bulkAddStudents,
+    deleteAllArchivedStudents,
+    promoteStudents,
+  };
 };
+
