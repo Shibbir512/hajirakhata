@@ -23,6 +23,8 @@ const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({ studentId, or
   const [totalAttendance, setTotalAttendance] = useState({ total: 0, present: 0, absent: 0, leave: 0 });
   const [loading, setLoading] = useState(true);
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [strictFailing, setStrictFailing] = useState<boolean>(true);
+  const [defaultPassMark, setDefaultPassMark] = useState<number>(33);
   const { user } = useAuth();
   const { academicYears } = useAcademicYears(orgId, user);
   const { exams } = useExams(orgId, user);
@@ -43,8 +45,17 @@ const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({ studentId, or
         const results = resultsSnap.docs.map(doc => doc.data() as Result);
 
         const orgSnap = await getDoc(doc(db, "organizations", orgId));
-        if (orgSnap.exists() && orgSnap.data().gradingSystem) {
-          setGradingSystem(orgSnap.data().gradingSystem);
+        if (orgSnap.exists()) {
+          const orgData = orgSnap.data();
+          if (orgData.gradingSystem) {
+            setGradingSystem(orgData.gradingSystem);
+          }
+          if (orgData.strictFailing !== undefined) {
+            setStrictFailing(Boolean(orgData.strictFailing));
+          }
+          if (orgData.defaultPassMark !== undefined) {
+            setDefaultPassMark(Number(orgData.defaultPassMark));
+          }
         }
 
         // Fetch attendance sessions
@@ -220,14 +231,14 @@ const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({ studentId, or
                             const classId = examResults[0]?.class_id;
                             const examSubjects = subjects.filter(s => s.classId === classId);
                             
-                            const metrics = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem);
+                            const metrics = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem, strictFailing, defaultPassMark, studentId);
                             
                             return (
                               <div key={examId} className="flex flex-col p-4 bg-slate-50 rounded-xl border border-slate-100">
                                 <div className="flex justify-between items-center mb-3">
                                   <span className="font-bold text-slate-800 text-base">{examName}</span>
                                   <span className={`font-bold px-3 py-1 rounded-full text-sm ${
-                                    metrics.hasFailed ? 'bg-rose-100 text-rose-700' : 'bg-teal-50 text-[#0F766E]'
+                                    metrics.statusKey === 'fail' ? 'bg-rose-100 text-rose-700' : 'bg-teal-50 text-[#0F766E]'
                                   }`}>
                                     {metrics.grade}
                                   </span>

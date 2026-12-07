@@ -512,6 +512,10 @@ html.dark .recharts-tooltip-label {
   .card-premium {
     @apply bg-white/75 backdrop-blur-lg rounded-[20px] shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-[#E2E8F0];
   }
+  .card-premium:has([data-dropdown-open="true"]) {
+    position: relative;
+    z-index: 40;
+  }
   html.dark .card-premium {
     background-color: rgba(17, 28, 46, 0.85);
     border-color: #1E293B;

@@ -45,6 +45,8 @@ const Marksheet: React.FC = () => {
   const [marksheetLanguage, setMarksheetLanguage] = useState<'bn' | 'ar' | 'en'>('bn');
   const [fontStyle, setFontStyle] = useState<'modern' | 'classic'>('modern');
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [strictFailing, setStrictFailing] = useState<boolean>(true);
+  const [defaultPassMark, setDefaultPassMark] = useState<number>(33);
   const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
 
   useEffect(() => {
@@ -54,6 +56,12 @@ const Marksheet: React.FC = () => {
           const data = docSnap.data();
           if (data.gradingSystem) {
             setGradingSystem(data.gradingSystem);
+          }
+          if (data.strictFailing !== undefined) {
+            setStrictFailing(Boolean(data.strictFailing));
+          }
+          if (data.defaultPassMark !== undefined) {
+            setDefaultPassMark(Number(data.defaultPassMark));
           }
           setSignatureSettings(extractSignatureSettings(data));
         }
@@ -211,8 +219,8 @@ const Marksheet: React.FC = () => {
   }, [filteredStudents, results, filteredSubjects]);
 
   const { totalMarks: calculatedTotalMarks, totalFullMarks, percentage, grade, rank, statusKey } = useMemo(() => 
-    calculateResultMetrics(results.filter(r => r.student_id === selectedStudentId), filteredSubjects, allStudentResults, gradingSystem), 
-    [results, filteredSubjects, selectedStudentId, allStudentResults]
+    calculateResultMetrics(results.filter(r => r.student_id === selectedStudentId), filteredSubjects, allStudentResults, gradingSystem, strictFailing, defaultPassMark, selectedStudentId), 
+    [results, filteredSubjects, selectedStudentId, allStudentResults, gradingSystem, strictFailing, defaultPassMark]
   );
 
   const studentMetrics = useMemo(() => ({
@@ -283,7 +291,7 @@ const Marksheet: React.FC = () => {
           }));
 
           const classSubjects = subjects.filter(s => s.classId === classId);
-          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem);
+          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark, selectedStudentId);
           newRanks[key] = rank;
         } catch (error) {
           console.error("Error fetching rank for history:", error);
@@ -294,7 +302,7 @@ const Marksheet: React.FC = () => {
     };
     
     fetchHistoryRanks();
-  }, [orgId, academicHistory, subjects]);
+  }, [orgId, academicHistory, subjects, gradingSystem, strictFailing, defaultPassMark, selectedStudentId]);
 
   const academicHistoryTable = useMemo(() => {
     // Group results by academic year and exam
@@ -314,7 +322,7 @@ const Marksheet: React.FC = () => {
       
       // For rank, we'd need all results for that exam/class, which we don't have here easily.
       // For now, we'll calculate what we can.
-      const metrics = calculateResultMetrics(groupResults, classSubjects, undefined, gradingSystem);
+      const metrics = calculateResultMetrics(groupResults, classSubjects, undefined, gradingSystem, strictFailing, defaultPassMark, selectedStudentId);
 
       // Fallback to ID if name not found (in case IDs are names or lists not loaded)
       const yearName = formatAcademicYear(academicYears.find(ay => ay.id === yearId));
@@ -330,7 +338,7 @@ const Marksheet: React.FC = () => {
         rank: historyRanks[key] ? convertNumber(historyRanks[key], numeralFormat) : "-"
       };
     }).sort((a, b) => b.year.localeCompare(a.year));
-  }, [academicHistory, academicYears, exams, classes, subjects, historyRanks, t, numeralFormat]);
+  }, [academicHistory, academicYears, exams, classes, subjects, historyRanks, t, numeralFormat, gradingSystem, strictFailing, defaultPassMark, selectedStudentId]);
 
   const generatePDFBlob = async (): Promise<Blob> => {
     return await generatePdfFromDom("pdf-student-marksheet", "p");

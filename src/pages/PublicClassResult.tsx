@@ -26,6 +26,8 @@ const PublicClassResult: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [strictFailing, setStrictFailing] = useState<boolean>(true);
+  const [defaultPassMark, setDefaultPassMark] = useState<number>(33);
   const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
   
   const [numeralFormat, setNumeralFormat] = useState<'bn' | 'ar' | 'en'>('en');
@@ -57,6 +59,12 @@ const PublicClassResult: React.FC = () => {
           const orgData = orgSnap.data();
           if (orgData.gradingSystem) {
             setGradingSystem(orgData.gradingSystem);
+          }
+          if (orgData.strictFailing !== undefined) {
+            setStrictFailing(Boolean(orgData.strictFailing));
+          }
+          if (orgData.defaultPassMark !== undefined) {
+            setDefaultPassMark(Number(orgData.defaultPassMark));
           }
           setSignatureSettings(extractSignatureSettings(orgData));
         }
@@ -160,7 +168,7 @@ const PublicClassResult: React.FC = () => {
 
     students.forEach(student => {
       const studentResults = allResults.filter(r => r.student_id === student.id);
-      const { grade } = calculateResultMetrics(studentResults, subjects, allStudentMetrics, gradingSystem, false, 33, student.id);
+      const { grade } = calculateResultMetrics(studentResults, subjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark, student.id);
       if (grade === "মুমতায") stats.mumtaz++;
       else if (grade === "জায়্যিদ জিদ্দান") stats.jayyidJiddan++;
       else if (grade === "জায়্যিদ") stats.jayyid++;
@@ -169,12 +177,12 @@ const PublicClassResult: React.FC = () => {
     });
 
     return stats;
-  }, [students, allResults, subjects, allStudentMetrics, gradingSystem]);
+  }, [students, allResults, subjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark]);
 
   const processedResults = useMemo(() => {
     const data = students.map(student => {
       const studentResults = allResults.filter(r => r.student_id === student.id);
-      const metrics = calculateResultMetrics(studentResults, subjects, allStudentMetrics, gradingSystem, false, 33, student.id);
+      const metrics = calculateResultMetrics(studentResults, subjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark, student.id);
       return {
         student,
         metrics
@@ -214,7 +222,7 @@ const PublicClassResult: React.FC = () => {
 
       return sortOrder === 'asc' ? comparison : -comparison;
     });
-  }, [students, allResults, subjects, allStudentMetrics, sortBy, sortOrder, searchTerm, statusFilter]);
+  }, [students, allResults, subjects, allStudentMetrics, sortBy, sortOrder, searchTerm, statusFilter, gradingSystem, strictFailing, defaultPassMark]);
 
   const toggleSort = (key: typeof sortBy) => {
     if (sortBy === key) {

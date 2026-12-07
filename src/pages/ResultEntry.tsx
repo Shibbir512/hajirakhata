@@ -138,7 +138,7 @@ const ResultEntry: React.FC = () => {
   const [academicYearId, setAcademicYearId] = useState("");
   const [examId, setExamId] = useState("");
   const [classId, setClassId] = useState("");
-  const { gradingSystem } = useResultSettings(orgId);
+  const { gradingSystem, defaultPassMark, strictFailing } = useResultSettings(orgId);
 
   const { academicYears } = useAcademicYears(orgId, user);
   const { exams } = useExams(orgId, user);
@@ -1086,6 +1086,8 @@ const ResultEntry: React.FC = () => {
                       handleRollChange={handleRollChange}
                       isLast={index === includedStudents.length - 1}
                       gradingSystem={gradingSystem}
+                      strictFailing={strictFailing}
+                      defaultPassMark={defaultPassMark}
                     />
                   ))}
                 </div>
@@ -1740,7 +1742,9 @@ const ResultRow = React.memo(({
   handleExclude,
   handleRollChange,
   isLast,
-  gradingSystem
+  gradingSystem,
+  strictFailing,
+  defaultPassMark
 }: any) => {
   const [localRoll, setLocalRoll] = useState(String(student.roll));
   
@@ -1758,7 +1762,7 @@ const ResultRow = React.memo(({
   };
 
   const studentResults = useMemo(() => results.filter((r: any) => r.student_id === student.id), [results, student.id]);
-  const { totalMarks, totalFullMarks, percentage, grade, rank } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, false, 33, student.id);
+  const { totalMarks, totalFullMarks, percentage, grade, rank } = calculateResultMetrics(studentResults, filteredSubjects, allStudentResults, gradingSystem, strictFailing, defaultPassMark, student.id);
 
   return (
     <div className="flex border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">

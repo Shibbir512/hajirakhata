@@ -49,6 +49,8 @@ const StudentProfile: React.FC = () => {
   const [historyRanks, setHistoryRanks] = useState<{[key: string]: string}>({});
   const [orgCustomFields, setOrgCustomFields] = useState<any[]>([]);
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [strictFailing, setStrictFailing] = useState<boolean>(true);
+  const [defaultPassMark, setDefaultPassMark] = useState<number>(33);
 
   useEffect(() => {
     const fetchStudentAndAttendance = async () => {
@@ -63,6 +65,12 @@ const StudentProfile: React.FC = () => {
           }
           if (orgData.gradingSystem) {
             setGradingSystem(orgData.gradingSystem);
+          }
+          if (orgData.strictFailing !== undefined) {
+            setStrictFailing(Boolean(orgData.strictFailing));
+          }
+          if (orgData.defaultPassMark !== undefined) {
+            setDefaultPassMark(Number(orgData.defaultPassMark));
           }
         }
 
@@ -209,7 +217,7 @@ const StudentProfile: React.FC = () => {
           hasFailed: false // Simplified for rank calculation
         }));
 
-        const { grade, rank } = calculateResultMetrics(studentResults, examSubjects, allStudentMetrics, gradingSystem, false, 33, studentId);
+        const { grade, rank } = calculateResultMetrics(studentResults, examSubjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark, studentId);
         setLastExamGrade(grade);
         setLastExamRank(rank);
       } catch (error) {
@@ -218,7 +226,7 @@ const StudentProfile: React.FC = () => {
     };
 
     calculateRank();
-  }, [orgId, studentId, results, subjects, role]);
+  }, [orgId, studentId, results, subjects, role, gradingSystem, strictFailing, defaultPassMark]);
 
   useEffect(() => {
     const fetchHistoryRanks = async () => {
@@ -265,7 +273,7 @@ const StudentProfile: React.FC = () => {
           }));
 
           const classSubjects = subjects.filter(s => s.classId === classId);
-          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem, false, 33, studentId);
+          const { rank } = calculateResultMetrics(groupResults, classSubjects, allStudentMetrics, gradingSystem, strictFailing, defaultPassMark, studentId);
           newRanks[key] = rank;
         } catch (error) {
           console.error("Error fetching rank for history:", error);
@@ -276,7 +284,7 @@ const StudentProfile: React.FC = () => {
     };
     
     fetchHistoryRanks();
-  }, [orgId, results, subjects, role]);
+  }, [orgId, results, subjects, role, gradingSystem, strictFailing, defaultPassMark, studentId]);
 
   const academicHistory = useMemo(() => {
     if (!student || results.length === 0) return [];
@@ -298,7 +306,7 @@ const StudentProfile: React.FC = () => {
       const examSubjects = subjects.filter(s => s.classId === examResults[0].class_id);
       
       // For rank, we'd ideally need all results for that exam, but here we just show metrics
-      const { totalMarks, percentage, grade } = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem, false, 33, studentId);
+      const { totalMarks, percentage, grade } = calculateResultMetrics(examResults, examSubjects, undefined, gradingSystem, strictFailing, defaultPassMark, studentId);
 
       return {
         academicYear: formatAcademicYear(ay),
@@ -314,7 +322,7 @@ const StudentProfile: React.FC = () => {
 
     // Sort by academic year (assuming year_name can be sorted or we use ID)
     return history.sort((a, b) => b.academicYear.localeCompare(a.academicYear));
-  }, [student, results, academicYears, exams, classes, subjects, historyRanks]);
+  }, [student, results, academicYears, exams, classes, subjects, historyRanks, gradingSystem, strictFailing, defaultPassMark, studentId]);
 
   const [isAttendanceExpanded, setIsAttendanceExpanded] = useState(false);
   const [attendanceSortOrder, setAttendanceSortOrder] = useState<'asc' | 'desc'>('desc');

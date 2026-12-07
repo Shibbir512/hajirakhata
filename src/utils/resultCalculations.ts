@@ -3,7 +3,7 @@ export const calculateResultMetrics = (
   subjects: any[],
   allStudentResults?: { studentId: string; totalMarks: number; hasFailed?: boolean }[],
   gradingSystem: 'madrasa' | 'general' = 'madrasa',
-  _strictFailing: boolean = false,
+  strictFailing: boolean = true,
   defaultPassMark: number = 33,
   targetStudentId?: string
 ) => {
@@ -31,7 +31,10 @@ export const calculateResultMetrics = (
   let isPassed = percentage >= defaultPassMark;
 
   if (gradingSystem === 'general') {
-    if (percentage >= 80) grade = "A+";
+    if (strictFailing && hasFailed) {
+      grade = "F";
+      isPassed = false;
+    } else if (percentage >= 80) grade = "A+";
     else if (percentage >= 70) grade = "A";
     else if (percentage >= 60) grade = "A-";
     else if (percentage >= 50) grade = "B";
@@ -42,7 +45,10 @@ export const calculateResultMetrics = (
       isPassed = false;
     }
   } else {
-    if (percentage >= 80) grade = "মুমতায";
+    if (strictFailing && hasFailed) {
+      grade = "রাসেব";
+      isPassed = false;
+    } else if (percentage >= 80) grade = "মুমতায";
     else if (percentage >= 65) grade = "জায়্যিদ জিদ্দান";
     else if (percentage >= 50) grade = "জায়্যিদ";
     else if (percentage >= defaultPassMark) grade = "মকবুল";

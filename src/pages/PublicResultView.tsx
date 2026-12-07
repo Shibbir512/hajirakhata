@@ -33,6 +33,8 @@ const PublicResultView: React.FC = () => {
   const [allStudentResults, setAllStudentResults] = useState<any[]>([]);
   const [orgName, setOrgName] = useState("মাদরাসা");
   const [gradingSystem, setGradingSystem] = useState<'madrasa' | 'general'>('madrasa');
+  const [strictFailing, setStrictFailing] = useState<boolean>(true);
+  const [defaultPassMark, setDefaultPassMark] = useState<number>(33);
   const [signatureSettings, setSignatureSettings] = useState<OrgSignatureSettings>({});
 
   const [numeralFormat, setNumeralFormat] = useState<'bn' | 'ar' | 'en'>('bn');
@@ -62,6 +64,12 @@ const PublicResultView: React.FC = () => {
           const orgData = orgSnap.data();
           setOrgName(orgData.name || "মাদরাসা");
           setGradingSystem(orgData.gradingSystem || "madrasa");
+          if (orgData.strictFailing !== undefined) {
+            setStrictFailing(Boolean(orgData.strictFailing));
+          }
+          if (orgData.defaultPassMark !== undefined) {
+            setDefaultPassMark(Number(orgData.defaultPassMark));
+          }
           setSignatureSettings(extractSignatureSettings(orgData));
         }
 
@@ -151,8 +159,8 @@ const PublicResultView: React.FC = () => {
   }, [orgId, studentId, examId, navigate]);
 
   const { totalMarks: calculatedTotalMarks, percentage, grade, rank, statusKey } = useMemo(() => 
-    calculateResultMetrics(results, subjects, allStudentResults, gradingSystem, false, 33, studentId), 
-    [results, subjects, allStudentResults, gradingSystem, studentId]
+    calculateResultMetrics(results, subjects, allStudentResults, gradingSystem, strictFailing, defaultPassMark, studentId), 
+    [results, subjects, allStudentResults, gradingSystem, strictFailing, defaultPassMark, studentId]
   );
 
   const handlePrint = () => {
