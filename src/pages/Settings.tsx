@@ -1363,18 +1363,18 @@ const Settings: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
                 <input
                   type="text"
                   value={whatsappNum}
                   onChange={(e) => setWhatsappNum(toEnglishNumber(e.target.value))}
                   placeholder="8801911963117"
-                  className="input-premium px-4 py-2.5 text-base font-mono w-48"
+                  className="input-premium px-4 py-2.5 text-base font-mono w-full sm:w-48"
                 />
                 <button
                   onClick={handleSaveWhatsApp}
                   disabled={isSavingWhatsApp}
-                  className="btn-primary py-2.5 px-5 text-sm font-bold flex items-center gap-2 shrink-0"
+                  className="btn-primary py-2.5 px-5 text-sm font-bold flex items-center justify-center gap-2 w-full sm:w-auto shrink-0"
                 >
                   {isSavingWhatsApp ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   <span>সংরক্ষণ করুন</span>

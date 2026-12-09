@@ -463,11 +463,13 @@ const Login: React.FC = () => {
           <div className="h-1.5 w-full bg-gradient-to-r from-[#0F5C7A] via-[#14B8A6] to-[#0F766E]" />
           
           {/* Tab Navigation (Main: Login vs Result Search) */}
-          <div className="flex p-1.5 mx-5 sm:mx-7 mt-6 bg-slate-100/80 border border-slate-200/60 rounded-2xl">
+          <div className="flex p-1.5 mx-5 sm:mx-7 mt-6 bg-slate-100/80 dark:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/80 rounded-2xl">
             <button
               onClick={() => setActiveTab('login')}
               className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 ${
-                activeTab === 'login' ? 'text-[#0F5C7A] shadow-sm bg-white' : 'text-slate-500 hover:text-slate-700'
+                activeTab === 'login'
+                  ? 'text-[#0F5C7A] dark:text-teal-300 shadow-sm bg-white dark:bg-[#0F172A]'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
               <LogIn className="w-4 h-4" />
@@ -476,7 +478,9 @@ const Login: React.FC = () => {
             <button
               onClick={() => setActiveTab('public')}
               className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 ${
-                activeTab === 'public' ? 'text-[#0F5C7A] shadow-sm bg-white' : 'text-slate-500 hover:text-slate-700'
+                activeTab === 'public'
+                  ? 'text-[#0F5C7A] dark:text-teal-300 shadow-sm bg-white dark:bg-[#0F172A]'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
             >
               <Search className="w-4 h-4" />
@@ -610,10 +614,10 @@ const Login: React.FC = () => {
                           type="button"
                           onClick={handleGoogleLogin}
                           disabled={loading || !auth}
-                          className="w-full group relative flex items-center justify-center gap-3 bg-white border-2 border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-slate-50/80 px-4 py-3 rounded-xl font-bold text-sm transition-all duration-200 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                          className="w-full group relative flex items-center justify-center gap-3 bg-white dark:bg-slate-800/80 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-100 hover:bg-slate-50/80 dark:hover:bg-slate-800 px-4 py-3 rounded-xl font-bold text-sm transition-all duration-200 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {loading ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-[#0F5C7A]" />
+                            <Loader2 className="w-4 h-4 animate-spin text-[#0F5C7A] dark:text-teal-400" />
                           ) : (
                             <img src="https://www.google.com/favicon.ico" alt="Google" className="w-4 h-4 object-contain" />
                           )}
@@ -626,20 +630,22 @@ const Login: React.FC = () => {
                       {/* Divider */}
                       <div className="relative my-2">
                         <div className="absolute inset-0 flex items-center">
-                          <div className="w-full border-t border-slate-200"></div>
+                          <div className="w-full border-t border-slate-200 dark:border-slate-700/80"></div>
                         </div>
                         <div className="relative flex justify-center text-[11px] uppercase">
-                          <span className="bg-white px-3 text-slate-400 font-bold">অথবা ইমেইল দিয়ে</span>
+                          <span className="bg-white dark:bg-[#111C2E] px-3 text-slate-400 font-bold">অথবা ইমেইল দিয়ে</span>
                         </div>
                       </div>
 
                       {/* 2. Sub Mode Switch: Email Login vs Register */}
-                      <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                      <div className="flex bg-slate-100 dark:bg-slate-800/90 border border-transparent dark:border-slate-700/80 p-1 rounded-xl text-xs font-bold">
                         <button
                           type="button"
                           onClick={() => { setEmailAuthMode('login'); setError(null); }}
                           className={`flex-1 py-1.5 rounded-lg transition-all ${
-                            emailAuthMode === 'login' ? 'bg-white text-[#0F5C7A] shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                            emailAuthMode === 'login'
+                              ? 'bg-white dark:bg-[#0F172A] text-[#0F5C7A] dark:text-teal-300 shadow-sm'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                         >
                           ইমেইল লগইন
@@ -648,7 +654,9 @@ const Login: React.FC = () => {
                           type="button"
                           onClick={() => { setEmailAuthMode('signup'); setError(null); }}
                           className={`flex-1 py-1.5 rounded-lg transition-all ${
-                            emailAuthMode === 'signup' ? 'bg-white text-[#0F5C7A] shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                            emailAuthMode === 'signup'
+                              ? 'bg-white dark:bg-[#0F172A] text-[#0F5C7A] dark:text-teal-300 shadow-sm'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                         >
                           নতুন অ্যাকাউন্ট
@@ -697,7 +705,7 @@ const Login: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => { setShowForgotPassword(true); setResetEmail(email); }}
-                              className="text-[11px] font-semibold text-[#0F5C7A] hover:underline"
+                              className="text-[11px] font-semibold text-[#0F5C7A] dark:text-teal-400 hover:underline"
                             >
                               পাসওয়ার্ড ভুলে গেছেন?
                             </button>
