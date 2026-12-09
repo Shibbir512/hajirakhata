@@ -13,6 +13,7 @@ import { db } from "../firebase";
 import toast from "react-hot-toast";
 import clsx from "clsx";
 import { SUPER_ADMIN_EMAILS } from "../constants";
+import { PushNotificationProvider } from "../hooks/usePushNotifications";
 
 const DashboardLayout: React.FC = () => {
   const { orgId, loading, role, user, status, logout, notificationPreferences } = useAuth();
@@ -329,41 +330,43 @@ const DashboardLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-[var(--color-bg-main)] overflow-hidden">
-      <AttendanceReminder />
-      {(orgId || isSuperAdmin) && !isPresentationMode && <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {(orgId || isSuperAdmin) && !isPresentationMode && <Header onMenuClick={() => setIsSidebarOpen(!isSidebarOpen)} onTogglePresentationMode={() => setIsPresentationMode(true)} />}
-        <main className={clsx("flex-1 overflow-x-hidden overflow-y-auto bg-[var(--color-bg-main)] text-slate-800 dark:text-slate-100 transition-colors duration-200", !isPresentationMode ? "p-4 md:p-6 lg:p-8 pb-[90px] lg:pb-8" : "p-4")}>
-          <div className={clsx("mx-auto w-full", !isPresentationMode ? "max-w-7xl" : "max-w-full")}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={location.pathname}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-              >
-                {location.pathname === '/' && !isPresentationMode && <AnnouncementBanner orgId={orgId} />}
-                <Outlet />
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </main>
-        {!isPresentationMode && <BottomNavigation />}
+    <PushNotificationProvider>
+      <div className="flex h-screen bg-[var(--color-bg-main)] overflow-hidden">
+        <AttendanceReminder />
+        {(orgId || isSuperAdmin) && !isPresentationMode && <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />}
+        <div className="flex-1 flex flex-col overflow-hidden">
+          {(orgId || isSuperAdmin) && !isPresentationMode && <Header onMenuClick={() => setIsSidebarOpen(!isSidebarOpen)} onTogglePresentationMode={() => setIsPresentationMode(true)} />}
+          <main className={clsx("flex-1 overflow-x-hidden overflow-y-auto bg-[var(--color-bg-main)] text-slate-800 dark:text-slate-100 transition-colors duration-200", !isPresentationMode ? "p-4 md:p-6 lg:p-8 pb-[90px] lg:pb-8" : "p-4")}>
+            <div className={clsx("mx-auto w-full", !isPresentationMode ? "max-w-7xl" : "max-w-full")}>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={location.pathname}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {location.pathname === '/' && !isPresentationMode && <AnnouncementBanner orgId={orgId} />}
+                  <Outlet />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </main>
+          {!isPresentationMode && <BottomNavigation />}
+        </div>
+        
+        {/* Floating Exit Presentation Mode Button */}
+        {isPresentationMode && (
+          <button
+            onClick={() => setIsPresentationMode(false)}
+            className="fixed bottom-6 right-6 z-[100] bg-slate-800 text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 hover:bg-slate-700 transition-all font-medium"
+          >
+            <MonitorPlay className="w-5 h-5" />
+            প্রেজেন্টেশন মোড বন্ধ করুন
+          </button>
+        )}
       </div>
-      
-      {/* Floating Exit Presentation Mode Button */}
-      {isPresentationMode && (
-        <button
-          onClick={() => setIsPresentationMode(false)}
-          className="fixed bottom-6 right-6 z-[100] bg-slate-800 text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 hover:bg-slate-700 transition-all font-medium"
-        >
-          <MonitorPlay className="w-5 h-5" />
-          প্রেজেন্টেশন মোড বন্ধ করুন
-        </button>
-      )}
-    </div>
+    </PushNotificationProvider>
   );
 };
 

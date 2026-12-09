@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save } from "lucide-react";
+import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save, Smartphone, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 import { doc, updateDoc, collection, query, where, getDocs, getDoc, deleteField, deleteDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { deleteUser, updateProfile } from "firebase/auth";
 import { db, auth, storage } from "../firebase";
@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { toEnglishNumber } from "../utils/dateFormatter";
 import WhatsAppSupportButton from "../components/WhatsAppSupportButton";
 import DataBackupCard from "../components/DataBackupCard";
+import { usePushNotifications } from "../hooks/usePushNotifications";
 
 import { SUPER_ADMIN_EMAILS } from "../constants";
 import { HeadDesignationPreset, LeftSignaturePreset } from "../types";
@@ -23,6 +24,16 @@ import {
 
 const Settings: React.FC = () => {
   const { user, orgId, role, phone, photoURL, logout, visitedOrgs, isApprovalEnabled, supportWhatsApp, notificationPreferences, attendanceReminderEnabled, attendanceReminderTime } = useAuth();
+  const {
+    isNative: isNativePushSupported,
+    isEnabled: isNativePushEnabled,
+    isRegistered: isNativePushRegistered,
+    isRegistering: isNativePushRegistering,
+    errorMessage: nativePushError,
+    enablePushNotifications,
+    disablePushNotifications,
+    refreshRegistration,
+  } = usePushNotifications();
   const [orgName, setOrgName] = useState("");
   const [userPhone, setUserPhone] = useState("");
   const [whatsappNum, setWhatsappNum] = useState(supportWhatsApp || "8801911963117");
@@ -961,12 +972,87 @@ const Settings: React.FC = () => {
                 </div>
               )}
             </div>
-            
-            {!isSuperAdmin && role !== "admin" && !attendanceReminderEnabled && (
-              <div className="text-center py-6 text-slate-500">
-                অন্য কোনো নোটিফিকেশন সেটিংস উপলব্ধ নেই।
+
+            {/* Native Android APK Push Notifications Control */}
+            <div className="flex flex-col p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800 gap-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 w-9 h-9 rounded-lg bg-[#0F5C7A]/10 text-[#0F5C7A] flex items-center justify-center shrink-0">
+                    <Smartphone className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-slate-800 dark:text-slate-100">
+                      অ্যাপ পুশ নোটিফিকেশন (Android APK)
+                    </h4>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      {isNativePushSupported
+                        ? "অ্যাপ বন্ধ থাকলেও নতুন ঘোষণা, রিমাইন্ডার এবং আপডেট বার্তা ফোনের নোটিফিকেশনে পান"
+                        : "Android APK অ্যাপ ইনস্টল করে লগইন করলে ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন স্বয়ংক্রিয়ভাবে চালু হবে"}
+                    </p>
+                  </div>
+                </div>
+
+                {isNativePushSupported && (
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={isNativePushEnabled}
+                      disabled={isNativePushRegistering}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          void enablePushNotifications();
+                        } else {
+                          void disablePushNotifications();
+                        }
+                      }}
+                    />
+                    <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-[#0F5C7A]/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#0F5C7A] peer-disabled:opacity-50"></div>
+                  </label>
+                )}
               </div>
-            )}
+
+              {isNativePushSupported && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm">
+                    {isNativePushRegistering ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0F5C7A]" />
+                        <span className="text-slate-600 dark:text-slate-300">পুশ নোটিফিকেশন চালু করা হচ্ছে...</span>
+                      </>
+                    ) : isNativePushEnabled && isNativePushRegistered ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          সক্রিয় — এই ডিভাইস পুশ নোটিফিকেশন পাওয়ার জন্য প্রস্তুত
+                        </span>
+                      </>
+                    ) : nativePushError ? (
+                      <>
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span className="text-amber-700 dark:text-amber-400">{nativePushError}</span>
+                      </>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        পুশ নোটিফিকেশন বন্ধ আছে। চালু করতে উপরের সুইচটি অন করুন।
+                      </span>
+                    )}
+                  </div>
+
+                  {isNativePushEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => void refreshRegistration()}
+                      disabled={isNativePushRegistering}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isNativePushRegistering ? 'animate-spin' : ''}`} />
+                      <span>রিফ্রেশ করুন</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
