@@ -17,7 +17,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { useAuth } from "../hooks/useAuth";
 import toast from "react-hot-toast";
-import { saveAs } from "file-saver";
+import { exportBlobFile } from "../utils/nativeFileExport";
 
 interface DataBackupCardProps {
   className?: string;
@@ -221,7 +221,7 @@ export const DataBackupCard: React.FC<DataBackupCardProps> = ({
       const dateStr = now.toISOString().split("T")[0];
       const filename = `${cleanOrgName}_backup_${dateStr}.json`;
 
-      saveAs(blob, filename);
+      await exportBlobFile(blob, filename, { title: filename });
 
       const info = {
         date: formattedDate,

@@ -3,9 +3,11 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { getOtaVersion } from "./scripts/ota-version.mjs";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
+  const otaVersion = getOtaVersion(__dirname);
   return {
     base: "/",
     server: {
@@ -64,6 +66,7 @@ export default defineConfig(({ mode }) => {
     define: {
       "process.env.API_KEY": JSON.stringify(env.API_KEY || env.GEMINI_API_KEY || ""),
       "process.env.GEMINI_API_KEY": JSON.stringify(env.GEMINI_API_KEY || ""),
+      "__OTA_VERSION__": JSON.stringify(otaVersion),
     },
     build: {
       rollupOptions: {

@@ -10,6 +10,8 @@ import { useAcademicYears } from "../hooks/useAcademicYears";
 import { Plus, Edit, Trash2, Search, Eye, X, Upload, Download, ChevronDown, Calendar, User, CheckCircle, ArrowRight, Users, Printer, MoreHorizontal, Info, FileSpreadsheet, FileText, SlidersHorizontal, Droplet } from "lucide-react";
 import { Student } from "../types";
 import { toBengaliNumber, toBengaliDate, toEnglishNumber } from "../utils/dateFormatter";
+import { exportBlobFile, exportHtmlStringAsPdf } from "../utils/nativeFileExport";
+import { Capacitor } from "@capacitor/core";
 import clsx from "clsx";
 import toast from "react-hot-toast";
 import ConfirmationDialog from "../components/ConfirmationDialog";
@@ -332,11 +334,7 @@ const Students: React.FC = () => {
       const csv = Papa.unparse(csvData);
       // Add UTF-8 BOM for Excel to correctly display Bengali characters
       const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'students_list.csv';
-      a.click();
+      await exportBlobFile(blob, 'students_list.csv', { title: 'students_list.csv' });
     } else if (format === 'docx') {
       const { Document, Packer, Paragraph, TextRun } = await import('docx');
       const doc = new Document({
@@ -353,25 +351,57 @@ const Students: React.FC = () => {
         }]
       });
       const blob = await Packer.toBlob(doc);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'students.docx';
-      a.click();
+      await exportBlobFile(blob, 'students.docx', { title: 'students.docx' });
     }
   };
 
   const handlePrint = () => {
+    const className = selectedClassId ? classes.find(c => c.id === selectedClassId)?.name : 'সকল শিক্ষার্থী';
+    
+    // Sort students by roll number for printing
+    const sortedStudents = [...filteredStudents].sort((a, b) => a.roll - b.roll);
+
+    if (Capacitor.isNativePlatform()) {
+      const nativeHtml = `
+        <div style="font-family: sans-serif; padding: 24px; color: #000; background: #fff;">
+          <div style="text-align: center; margin-bottom: 20px;">
+            <h1 style="margin: 0 0 5px 0; font-size: 24px;">${orgName || 'প্রতিষ্ঠান'}</h1>
+            <h2 style="margin: 0; font-size: 18px; color: #444;">শ্রেণি: ${className}</h2>
+          </div>
+          <table style="width: 100%; border-collapse: collapse; margin-top: 20px;">
+            <thead>
+              <tr style="background-color: #f4f4f4;">
+                <th style="width: 10%; border: 1px solid #000; padding: 8px; text-align: left; font-size: 14px;">রোল</th>
+                <th style="width: 20%; border: 1px solid #000; padding: 8px; text-align: left; font-size: 14px;">ইউনিক আইডি</th>
+                <th style="width: 35%; border: 1px solid #000; padding: 8px; text-align: left; font-size: 14px;">নাম</th>
+                <th style="width: 35%; border: 1px solid #000; padding: 8px; text-align: left; font-size: 14px;">পিতার নাম</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sortedStudents.map(s => `
+                <tr>
+                  <td style="border: 1px solid #000; padding: 8px; font-size: 14px;">${toBengaliNumber(s.roll)}</td>
+                  <td style="border: 1px solid #000; padding: 8px; font-size: 14px;">${s.studentUid ? toBengaliNumber(s.studentUid) : '-'}</td>
+                  <td style="border: 1px solid #000; padding: 8px; font-size: 14px;">${s.name}</td>
+                  <td style="border: 1px solid #000; padding: 8px; font-size: 14px;">${s.fatherName || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      const toastId = toast.loading("PDF তৈরি হচ্ছে...");
+      void exportHtmlStringAsPdf(nativeHtml, `students-${className || 'list'}.pdf`)
+        .then(() => toast.success("PDF প্রস্তুত হয়েছে!", { id: toastId }))
+        .catch(() => toast.error("PDF তৈরি করতে সমস্যা হয়েছে।", { id: toastId }));
+      return;
+    }
+
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
       toast.error("Pop-up blocker is preventing printing. Please allow pop-ups for this site.");
       return;
     }
-
-    const className = selectedClassId ? classes.find(c => c.id === selectedClassId)?.name : 'সকল শিক্ষার্থী';
-    
-    // Sort students by roll number for printing
-    const sortedStudents = [...filteredStudents].sort((a, b) => a.roll - b.roll);
 
     const html = `
       <!DOCTYPE html>

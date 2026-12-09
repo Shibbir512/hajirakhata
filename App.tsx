@@ -5,6 +5,7 @@ import { WifiOff, AlertTriangle, RefreshCcw, RefreshCw, CheckCircle2 } from "luc
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth, AuthProvider } from "./src/hooks/useAuth";
 import { useCapacitorApp } from "./src/hooks/useCapacitorApp";
+import { OtaUpdaterProvider } from "./src/hooks/useOtaUpdater";
 import { ThemeProvider } from "./src/context/ThemeContext";
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean, error: any }> {
@@ -303,19 +304,21 @@ const App: React.FC = () => {
         }}
       />
       <ThemeProvider>
-        <AuthProvider>
-          <ErrorBoundary>
-            {isSrcDoc ? (
-              <MemoryRouter initialEntries={[currentPath || '/']}>
-                <AppRoutes />
-              </MemoryRouter>
-            ) : (
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-            )}
-          </ErrorBoundary>
-        </AuthProvider>
+        <OtaUpdaterProvider>
+          <AuthProvider>
+            <ErrorBoundary>
+              {isSrcDoc ? (
+                <MemoryRouter initialEntries={[currentPath || '/']}>
+                  <AppRoutes />
+                </MemoryRouter>
+              ) : (
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+              )}
+            </ErrorBoundary>
+          </AuthProvider>
+        </OtaUpdaterProvider>
       </ThemeProvider>
     </>
   );

@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
 import { createPortal } from "react-dom";
 import { X, Printer, Download, Loader2, Edit3 } from "lucide-react";
 import { CertificateRecord } from "../../types";
 import { CertificateFrame } from "./CertificateFrame";
 import { generateCertificatePdfBlob } from "../../utils/certificatePdf";
 import { CERTIFICATE_TYPE_META } from "../../utils/certificateTemplates";
-import { saveAs } from "file-saver";
+import { exportBlobFile } from "../../utils/nativeFileExport";
 import toast from "react-hot-toast";
 
 interface CertificatePreviewModalProps {
@@ -45,6 +46,10 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
   const meta = CERTIFICATE_TYPE_META[certificate.certificateType];
 
   const handlePrint = () => {
+    if (Capacitor.isNativePlatform()) {
+      void handleDownloadPdf();
+      return;
+    }
     window.print();
   };
 
@@ -55,7 +60,9 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
       const blob = await generateCertificatePdfBlob("certificate-modal-pdf-source");
       const safeName = (certificate.studentName || "certificate").replace(/\s+/g, "_");
       const safeMemo = (certificate.memoNumber || certificate.id).replace(/[\/\\]/g, "-");
-      saveAs(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`);
+      await exportBlobFile(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`, {
+        title: `${meta.prefix}-${safeName}`,
+      });
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("Certificate PDF Error:", error);

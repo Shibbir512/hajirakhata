@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useParams, useNavigate } from "react-router-dom";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
@@ -8,7 +9,7 @@ import { convertNumber } from "../utils/numeralConverter";
 import { formatAcademicYear } from "../utils/dateFormatter";
 import { Printer, Download, ArrowLeft, Search, ArrowUpDown, Filter, ChevronUp, ChevronDown, FileText } from "lucide-react";
 import toast from "react-hot-toast";
-import { saveAs } from "file-saver";
+import { exportBlobFile } from "../utils/nativeFileExport";
 import { TabulationSheetDocument } from "../components/pdf/TabulationSheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
 import {
@@ -234,6 +235,10 @@ const PublicClassResult: React.FC = () => {
   };
 
   const handlePrint = () => {
+    if (Capacitor.isNativePlatform()) {
+      void exportToPDF();
+      return;
+    }
     window.print();
   };
 
@@ -245,7 +250,7 @@ const PublicClassResult: React.FC = () => {
     const toastId = toast.loading("PDF তৈরি হচ্ছে...");
     try {
       const pdfBlob = await generatePDFBlob();
-      saveAs(pdfBlob, "tabulation_sheet.pdf");
+      await exportBlobFile(pdfBlob, "tabulation_sheet.pdf", { title: "tabulation_sheet.pdf" });
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("PDF Export Error:", error);
@@ -288,11 +293,7 @@ const PublicClassResult: React.FC = () => {
       }]
     });
     const blob = await Packer.toBlob(doc);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "tabulation_sheet.docx";
-    link.click();
+    await exportBlobFile(blob, "tabulation_sheet.docx", { title: "tabulation_sheet.docx" });
   };
 
   if (loading) {

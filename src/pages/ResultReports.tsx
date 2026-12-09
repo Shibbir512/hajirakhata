@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
 import { useClasses } from "../hooks/useClasses";
 import { useStudents } from "../hooks/useStudents";
@@ -14,7 +15,7 @@ import { useResultSettings } from "../hooks/useResultSettings";
 import { calculateResultMetrics } from "../utils/resultCalculations";
 import { convertNumber } from "../utils/numeralConverter";
 import { formatAcademicYear, toEnglishNumber } from "../utils/dateFormatter";
-import { saveAs } from "file-saver";
+import { exportBlobFile, shareBlobFile } from "../utils/nativeFileExport";
 import { TabulationSheetDocument } from "../components/pdf/TabulationSheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
 import { ClassSelect } from "../components/ClassSelect";
@@ -295,6 +296,10 @@ const ResultReports: React.FC = () => {
   };
 
   const handlePrint = () => {
+    if (Capacitor.isNativePlatform()) {
+      void exportToPDF();
+      return;
+    }
     window.print();
   };
 
@@ -368,7 +373,9 @@ const ResultReports: React.FC = () => {
     setIsExporting(true);
     try {
       const pdfBlob = await generatePDFBlob();
-      saveAs(pdfBlob, `Tabulation_Sheet_${selectedClassId}.pdf`);
+      await exportBlobFile(pdfBlob, `Tabulation_Sheet_${selectedClassId}.pdf`, {
+        title: reportHeader.examTitle || 'ফলাফল',
+      });
       toast.success("PDF ডাউনলোড সফল হয়েছে!");
     } catch (error) {
       console.error("PDF Export Error:", error);
@@ -383,19 +390,11 @@ const ResultReports: React.FC = () => {
     try {
       const pdfBlob = await generatePDFBlob();
       const fileName = `Tabulation_Sheet_${selectedClassId}.pdf`;
-      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
-
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: reportHeader.examTitle || 'ফলাফল',
-          text: `${reportHeader.orgName} - ${reportHeader.examTitle}`,
-        });
-      } else {
-        // Fallback: download
-        saveAs(pdfBlob, fileName);
-        toast.success("PDF ডাউনলোড হচ্ছে (শেয়ার সমর্থিত নয়)।");
-      }
+      await shareBlobFile(pdfBlob, fileName, {
+        title: reportHeader.examTitle || 'ফলাফল',
+        text: `${reportHeader.orgName} - ${reportHeader.examTitle}`,
+        onFallbackMessage: () => toast.success("PDF ডাউনলোড হচ্ছে (শেয়ার সমর্থিত নয়)।"),
+      });
     } catch (error) {
       if (error instanceof Error && error.name !== 'AbortError') {
         console.error("Share Error:", error);
@@ -441,11 +440,7 @@ const ResultReports: React.FC = () => {
       }]
     });
     const blob = await Packer.toBlob(doc);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "tabulation_sheet.docx";
-    link.click();
+    await exportBlobFile(blob, "tabulation_sheet.docx", { title: "tabulation_sheet.docx" });
   };
 
   return (

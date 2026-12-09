@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
 import { useClasses } from "../hooks/useClasses";
 import { useStudents } from "../hooks/useStudents";
 import { useAttendance } from "../hooks/useAttendance";
 import { AttendanceStatus } from "../types";
+import { exportBlobFile } from "../utils/nativeFileExport";
 import {
   BarChart,
   Bar,
@@ -366,7 +368,10 @@ const Reports: React.FC = () => {
         heightLeft -= pageHeight;
       }
       
-      pdf.save(`attendance-report-${getTodayISO()}.pdf`);
+      const pdfBlob = pdf.output('blob');
+      await exportBlobFile(pdfBlob, `attendance-report-${getTodayISO()}.pdf`, {
+        title: `attendance-report-${getTodayISO()}.pdf`,
+      });
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("PDF Export Error:", error);
@@ -387,11 +392,9 @@ const Reports: React.FC = () => {
     })));
     const csvWithBOM = "\uFEFF" + csv;
     const blob = new Blob([csvWithBOM], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `attendance-report-${getTodayISO()}.csv`;
-    a.click();
+    await exportBlobFile(blob, `attendance-report-${getTodayISO()}.csv`, {
+      title: `attendance-report-${getTodayISO()}.csv`,
+    });
   };
 
   const trendData = useMemo(() => {
@@ -517,7 +520,13 @@ const Reports: React.FC = () => {
             JSON ব্যাকআপ
           </button>
           <button 
-            onClick={() => window.print()}
+            onClick={() => {
+              if (Capacitor.isNativePlatform()) {
+                void handleExportPDF();
+              } else {
+                window.print();
+              }
+            }}
             className="h-[52px] px-4 bg-[#0F5C7A] text-white font-bold rounded-xl hover:bg-[#0c4b63] transition-all shadow-soft flex items-center justify-center gap-2 text-sm"
             title="প্রিন্ট করুন"
           >

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useParams, useNavigate } from "react-router-dom";
 import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
@@ -9,7 +10,7 @@ import { formatAcademicYear } from "../utils/dateFormatter";
 import { Printer, Download, Share2, ArrowLeft, FileBadge } from "lucide-react";
 import { MARKSHEET_TRANSLATIONS } from "../constants";
 import toast from "react-hot-toast";
-import { saveAs } from "file-saver";
+import { exportBlobFile, shareBlobFile } from "../utils/nativeFileExport";
 import { StudentMarksheetDocument } from "../components/pdf/StudentMarksheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
 import {
@@ -164,6 +165,10 @@ const PublicResultView: React.FC = () => {
   );
 
   const handlePrint = () => {
+    if (Capacitor.isNativePlatform()) {
+      void exportToPDF();
+      return;
+    }
     window.print();
   };
 
@@ -188,7 +193,7 @@ const PublicResultView: React.FC = () => {
     setIsExporting(true);
     try {
       const pdfBlob = await generatePDFBlob();
-      saveAs(pdfBlob, `Result_Roll_${student?.roll}.pdf`);
+      await exportBlobFile(pdfBlob, `Result_Roll_${student?.roll}.pdf`, { title: t.title });
       toast.success("PDF ডাউনলোড সফল হয়েছে!");
     } catch (error) {
       console.error("PDF Error:", error);
@@ -203,21 +208,14 @@ const PublicResultView: React.FC = () => {
     try {
       const pdfBlob = await generatePDFBlob();
       const fileName = `Result_Roll_${student?.roll}.pdf`;
-      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
-
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: t.title,
-          text: `${student?.name} - ${t.title}`,
-        });
-      } else {
-        const shareUrl = window.location.href;
-        const shareText = `${student?.name} এর মার্কশিট।`;
-        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText + " " + shareUrl)}`;
-        window.open(whatsappUrl, '_blank');
-        toast.success("WhatsApp এ শেয়ার করার জন্য ওপেন করা হচ্ছে।");
-      }
+      const shareUrl = window.location.href;
+      const shareText = `${student?.name} এর মার্কশিট।`;
+      await shareBlobFile(pdfBlob, fileName, {
+        title: t.title,
+        text: `${student?.name} - ${t.title}`,
+        fallbackUrl: `https://wa.me/?text=${encodeURIComponent(shareText + " " + shareUrl)}`,
+        onFallbackMessage: () => toast.success("WhatsApp এ শেয়ার করার জন্য ওপেন করা হচ্ছে।"),
+      });
     } catch (error) {
       console.error("Share Error:", error);
       if (error instanceof Error && error.name !== 'AbortError') {

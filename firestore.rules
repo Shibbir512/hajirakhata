@@ -87,8 +87,15 @@ service cloud.firestore {
     match /organizations/{orgId} {
       allow get: if true;
       allow list: if true;
-      allow create: if isAuthenticated();
-      allow update: if isAdmin(orgId);
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() ||
+        !('pushNotificationsAllowed' in request.resource.data) ||
+        request.resource.data.pushNotificationsAllowed == false
+      );
+      allow update: if isSuperAdmin() || (
+        isAdmin(orgId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pushNotificationsAllowed'])
+      );
       allow delete: if isSuperAdmin();
       match /academic_years/{yearId} {
         allow read: if true;

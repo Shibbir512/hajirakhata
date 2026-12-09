@@ -17,6 +17,7 @@ export type PushPermissionState = 'prompt' | 'prompt-with-rationale' | 'granted'
 
 interface PushNotificationContextValue {
   isNative: boolean;
+  isAllowedForOrg: boolean;
   permissionStatus: PushPermissionState;
   isRegistered: boolean;
   isRegistering: boolean;
@@ -33,6 +34,7 @@ export const ANDROID_NOTIFICATION_CHANNEL_ID = 'hajirakhata_alerts';
 
 const defaultContextValue: PushNotificationContextValue = {
   isNative: false,
+  isAllowedForOrg: false,
   permissionStatus: 'unsupported',
   isRegistered: false,
   isRegistering: false,
@@ -54,7 +56,7 @@ function getSafeInternalRoute(rawRoute: unknown): string | null {
 }
 
 export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, orgId } = useAuth();
+  const { user, orgId, pushNotificationsAllowed } = useAuth();
   const navigate = useNavigate();
 
   const isNative = Capacitor.isNativePlatform();
@@ -128,7 +130,7 @@ export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> =
 
   const registerDevice = useCallback(
     async (requestIfNeeded: boolean): Promise<boolean> => {
-      if (!isNative || !user?.uid) return false;
+      if (!isNative || !user?.uid || !pushNotificationsAllowed) return false;
 
       setIsRegistering(true);
       setErrorMessage(null);
@@ -169,12 +171,12 @@ export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> =
         return false;
       }
     },
-    [ensureAndroidChannel, isNative, user?.uid]
+    [ensureAndroidChannel, isNative, pushNotificationsAllowed, user?.uid]
   );
 
   // Set up native Capacitor push notification listeners once per signed-in user
   useEffect(() => {
-    if (!isNative || !user?.uid) {
+    if (!isNative || !user?.uid || !pushNotificationsAllowed) {
       setIsRegistered(false);
       setIsRegistering(false);
       return;
@@ -319,16 +321,20 @@ export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> =
         void handle.remove();
       });
     };
-  }, [isNative, user?.uid, persistTokenToFirestore, registerDevice]);
+  }, [isNative, user?.uid, pushNotificationsAllowed, persistTokenToFirestore, registerDevice]);
 
   // Keep org metadata updated if org changes after registration
   useEffect(() => {
-    if (!isNative || !user?.uid || !tokenRef.current || !orgId) return;
+    if (!isNative || !user?.uid || !tokenRef.current || !orgId || !pushNotificationsAllowed) return;
     void persistTokenToFirestore(user.uid, tokenRef.current);
-  }, [isNative, user?.uid, orgId, persistTokenToFirestore]);
+  }, [isNative, user?.uid, orgId, pushNotificationsAllowed, persistTokenToFirestore]);
 
   const enablePushNotifications = useCallback(async (): Promise<boolean> => {
     if (!isNative) return false;
+    if (!pushNotificationsAllowed) {
+      toast.error('এই প্রতিষ্ঠানের জন্য পুশ নোটিফিকেশন অনুমোদিত নয়।');
+      return false;
+    }
     try {
       localStorage.removeItem(PUSH_DISABLED_STORAGE_KEY);
     } catch {
@@ -342,7 +348,7 @@ export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> =
       toast.error('পুশ নোটিফিকেশন চালু করা যায়নি। অনুমতি যাচাই করুন।');
     }
     return ok;
-  }, [isNative, registerDevice]);
+  }, [isNative, pushNotificationsAllowed, registerDevice]);
 
   const disablePushNotifications = useCallback(async (): Promise<void> => {
     if (!isNative) return;
@@ -403,6 +409,7 @@ export const PushNotificationProvider: React.FC<{ children: React.ReactNode }> =
     <PushNotificationContext.Provider
       value={{
         isNative,
+        isAllowedForOrg: pushNotificationsAllowed,
         permissionStatus,
         isRegistered,
         isRegistering,

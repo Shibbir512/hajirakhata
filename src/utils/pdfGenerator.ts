@@ -1,5 +1,6 @@
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+import { exportBlobFile } from "./nativeFileExport";
 
 /**
  * A4 dimensions in mm for jsPDF
@@ -109,12 +110,5 @@ export const downloadPdf = async (
   filename: string,
 ): Promise<void> => {
   const blob = await generatePdfFromDom(elementId, orientation);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  await exportBlobFile(blob, filename, { title: filename });
 };

@@ -1,12 +1,18 @@
 import React, { useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
 import { useAnnouncements } from "../hooks/useAnnouncements";
 import { Plus, Trash2, Edit2, Save, X, Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 
+const ANNOUNCEMENT_API_URL = `${
+  import.meta.env.VITE_API_BASE_URL ||
+  (Capacitor.isNativePlatform() ? "https://hajirakhata.vercel.app" : "")
+}/api/send-announcement`;
+
 const Announcements: React.FC = () => {
-  const { orgId, user } = useAuth();
+  const { orgId, user, pushNotificationsAllowed } = useAuth();
   const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement } = useAnnouncements(orgId);
   const [newMessage, setNewMessage] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -14,9 +20,35 @@ const Announcements: React.FC = () => {
   const [announcementToDelete, setAnnouncementToDelete] = useState<string | null>(null);
 
   const handleAdd = async () => {
-    if (!newMessage.trim()) return;
+    const trimmedMessage = newMessage.trim();
+    if (!trimmedMessage) return;
     try {
-      await addAnnouncement(newMessage, user?.displayName || "Admin");
+      const senderName = user?.displayName || "Admin";
+      await addAnnouncement(trimmedMessage, senderName);
+
+      if (orgId && user && pushNotificationsAllowed) {
+        void (async () => {
+          try {
+            const idToken = await user.getIdToken();
+            await fetch(ANNOUNCEMENT_API_URL, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                orgId,
+                title: "নতুন ঘোষণা",
+                body: trimmedMessage,
+                senderName,
+              }),
+            });
+          } catch (pushErr) {
+            console.warn("Could not trigger announcement push notification:", pushErr);
+          }
+        })();
+      }
+
       setNewMessage("");
       toast.success("বার্তা যোগ করা হয়েছে");
     } catch (error) {

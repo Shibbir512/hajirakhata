@@ -7,6 +7,7 @@ import { useExams } from "../hooks/useExams";
 import { useAcademicYears } from "../hooks/useAcademicYears";
 import { useResults } from "../hooks/useResults";
 import { useClasses } from "../hooks/useClasses";
+import { exportBlobFile } from "../utils/nativeFileExport";
 import {
   EyeOff,
   Trash2,
@@ -558,7 +559,7 @@ const ResultEntry: React.FC = () => {
     }
   };
 
-  const handleDownloadTemplateCSV = () => {
+  const handleDownloadTemplateCSV = async () => {
     if (includedStudents.length === 0) {
       toast.error("কোনো শিক্ষার্থী পাওয়া যায়নি!");
       return;
@@ -581,15 +582,10 @@ const ResultEntry: React.FC = () => {
 
     const csvContent = "\uFEFF" + csvRows.join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
     const clsName = classes.find((c) => c.id === classId)?.name || "class";
-    link.href = url;
-    link.setAttribute("download", `ফলাফল_টেমপ্লেট_${clsName}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    await exportBlobFile(blob, `ফলাফল_টেমপ্লেট_${clsName}.csv`, {
+      title: `ফলাফল_টেমপ্লেট_${clsName}.csv`,
+    });
     toast.success("অ্যাপের ধারাবাহিকতা অনুযায়ী টেমপ্লেট শিট ডাউনলোড হয়েছে!");
   };
 

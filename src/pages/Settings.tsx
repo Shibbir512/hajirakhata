@@ -10,6 +10,7 @@ import { toEnglishNumber } from "../utils/dateFormatter";
 import WhatsAppSupportButton from "../components/WhatsAppSupportButton";
 import DataBackupCard from "../components/DataBackupCard";
 import { usePushNotifications } from "../hooks/usePushNotifications";
+import { useOtaUpdater } from "../hooks/useOtaUpdater";
 
 import { SUPER_ADMIN_EMAILS } from "../constants";
 import { HeadDesignationPreset, LeftSignaturePreset } from "../types";
@@ -23,7 +24,7 @@ import {
 } from "../utils/signatureDesignations";
 
 const Settings: React.FC = () => {
-  const { user, orgId, role, phone, photoURL, logout, visitedOrgs, isApprovalEnabled, supportWhatsApp, notificationPreferences, attendanceReminderEnabled, attendanceReminderTime } = useAuth();
+  const { user, orgId, role, phone, photoURL, logout, visitedOrgs, isApprovalEnabled, supportWhatsApp, notificationPreferences, attendanceReminderEnabled, attendanceReminderTime, pushNotificationsAllowed } = useAuth();
   const {
     isNative: isNativePushSupported,
     isEnabled: isNativePushEnabled,
@@ -34,6 +35,15 @@ const Settings: React.FC = () => {
     disablePushNotifications,
     refreshRegistration,
   } = usePushNotifications();
+  const {
+    isNative: isNativeOtaSupported,
+    currentVersion: otaCurrentVersion,
+    isChecking: isCheckingOta,
+    isDownloading: isDownloadingOta,
+    readyVersion: otaReadyVersion,
+    checkForUpdate: checkOtaUpdate,
+    applyPendingUpdate: applyOtaUpdate,
+  } = useOtaUpdater();
   const [orgName, setOrgName] = useState("");
   const [userPhone, setUserPhone] = useState("");
   const [whatsappNum, setWhatsappNum] = useState(supportWhatsApp || "8801911963117");
@@ -973,7 +983,8 @@ const Settings: React.FC = () => {
               )}
             </div>
 
-            {/* Native Android APK Push Notifications Control */}
+            {/* Native Android APK Push Notifications Control (Only for Super-Admin approved orgs) */}
+            {pushNotificationsAllowed && (
             <div className="flex flex-col p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800 gap-3">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
@@ -986,7 +997,7 @@ const Settings: React.FC = () => {
                     </h4>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                       {isNativePushSupported
-                        ? "অ্যাপ বন্ধ থাকলেও নতুন ঘোষণা, রিমাইন্ডার এবং আপডেট বার্তা ফোনের নোটিফিকেশনে পান"
+                        ? "অ্যাপ বন্ধ থাকলেও নতুন ঘোষণা এবং আপডেট বার্তা ফোনের নোটিফিকেশনে পান"
                         : "Android APK অ্যাপ ইনস্টল করে লগইন করলে ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন স্বয়ংক্রিয়ভাবে চালু হবে"}
                     </p>
                   </div>
@@ -1053,6 +1064,50 @@ const Settings: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
+
+            {/* Self-Hosted OTA Auto-Update Control (Android APK) */}
+            {isNativeOtaSupported && (
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 w-9 h-9 rounded-lg bg-[#0F5C7A]/10 text-[#0F5C7A] flex items-center justify-center shrink-0">
+                    <RefreshCw className={`w-5 h-5 ${isCheckingOta || isDownloadingOta ? 'animate-spin' : ''}`} />
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-slate-800 dark:text-slate-100">
+                      অ্যাপ অটো-আপডেট (OTA)
+                    </h4>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      বর্তমান ভার্সন: <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{otaCurrentVersion}</span>
+                      {otaReadyVersion && ` • নতুন ভার্সন (${otaReadyVersion}) রিস্টার্টের জন্য প্রস্তুত`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {otaReadyVersion ? (
+                    <button
+                      type="button"
+                      onClick={() => void applyOtaUpdate()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#0F5C7A] text-white hover:bg-[#0F5C7A]/90 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>রিস্টার্ট করে আপডেট করুন</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void checkOtaUpdate(true)}
+                      disabled={isCheckingOta || isDownloadingOta}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isCheckingOta || isDownloadingOta ? 'animate-spin' : ''}`} />
+                      <span>{isDownloadingOta ? 'ডাউনলোড হচ্ছে...' : isCheckingOta ? 'যাচাই হচ্ছে...' : 'আপডেট চেক করুন'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

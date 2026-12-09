@@ -1,5 +1,6 @@
 import React from "react";
 import { X, FileSpreadsheet, Download, Info, CheckCircle2 } from "lucide-react";
+import { exportBlobFile } from "../utils/nativeFileExport";
 
 interface CsvImportInstructionsModalProps {
   isOpen: boolean;
@@ -14,13 +15,9 @@ const CsvImportInstructionsModal: React.FC<CsvImportInstructionsModalProps> = ({
     const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
     const csvContent = "নাম,পিতার নাম,ফোন নম্বর,ঠিকানা,রক্তের গ্রুপ\nমোহাম্মদ আলী,আব্দুর রহমান,01700000000,ঢাকা,A+\nআব্দুল্লাহ,আব্দুল করিম,01800000000,রাজশাহী,B+";
     const blob = new Blob([bom, csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "student_import_template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    void exportBlobFile(blob, "student_import_template.csv", {
+      title: "student_import_template.csv",
+    });
   };
 
   return (

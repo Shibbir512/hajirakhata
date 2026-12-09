@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
+import { exportHtmlStringAsPdf } from "../utils/nativeFileExport";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -228,6 +230,14 @@ const AttendanceHistory: React.FC = () => {
         </div>
       </div>
     `;
+
+    if (Capacitor.isNativePlatform()) {
+      const toastId = toast.loading("PDF তৈরি হচ্ছে...");
+      void exportHtmlStringAsPdf(printContents, `absentees-${session.date || "list"}.pdf`)
+        .then(() => toast.success("PDF প্রস্তুত হয়েছে!", { id: toastId }))
+        .catch(() => toast.error("PDF তৈরি করতে সমস্যা হয়েছে।", { id: toastId }));
+      return;
+    }
 
     const printWindow = window.open('', '_blank');
     if (printWindow) {

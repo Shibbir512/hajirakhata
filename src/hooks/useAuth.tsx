@@ -35,6 +35,7 @@ interface AuthContextType {
   };
   attendanceReminderEnabled: boolean;
   attendanceReminderTime: string;
+  pushNotificationsAllowed: boolean;
   loading: boolean;
   setLoading: (loading: boolean) => void;
   createOrganization: (name: string) => Promise<string | null>;
@@ -63,6 +64,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [attendanceReminderEnabled, setAttendanceReminderEnabled] = useState(false);
   const [attendanceReminderTime, setAttendanceReminderTime] = useState("09:00");
+  const [pushNotificationsAllowed, setPushNotificationsAllowed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -234,6 +236,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (unsubUser) unsubUser();
     };
   }, []);
+
+  useEffect(() => {
+    if (!orgId || !db) {
+      setPushNotificationsAllowed(false);
+      return;
+    }
+
+    const orgDocRef = doc(db, "organizations", orgId);
+    const unsubscribeOrg = onSnapshot(
+      orgDocRef,
+      (orgSnap) => {
+        if (orgSnap.exists()) {
+          const data = orgSnap.data();
+          setPushNotificationsAllowed(
+            Boolean(data.pushNotificationsAllowed) &&
+              data.isBlocked !== true &&
+              data.status !== "pending" &&
+              data.status !== "rejected" &&
+              data.isApproved !== false
+          );
+        } else {
+          setPushNotificationsAllowed(false);
+        }
+      },
+      () => {
+        setPushNotificationsAllowed(false);
+      }
+    );
+
+    return () => unsubscribeOrg();
+  }, [orgId]);
 
   const createOrganization = useCallback(
     async (name: string): Promise<string | null> => {
@@ -519,6 +552,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notificationPreferences,
         attendanceReminderEnabled,
         attendanceReminderTime,
+        pushNotificationsAllowed,
         loading,
         setLoading,
         createOrganization,

@@ -11,6 +11,9 @@ import { Printer, CalendarDays } from 'lucide-react';
 import { toBengaliNumber } from '../../utils/dateFormatter';
 import { ClassSelect } from '../../components/ClassSelect';
 import { useTheme } from '../../context/ThemeContext';
+import { Capacitor } from '@capacitor/core';
+import { printOrExportElement } from '../../utils/nativeFileExport';
+import toast from 'react-hot-toast';
 
 const ENGLISH_MONTHS = [
   { id: 1, name: "জানুয়ারি" },
@@ -137,6 +140,17 @@ const FeeReports: React.FC = () => {
   const selectedMonthName = (calendarType === 'hijri' ? HIJRI_MONTHS : ENGLISH_MONTHS).find(m => m.id === selectedMonth)?.name || '';
   const selectedClassName = classes.find(c => c.id === selectedClass)?.name || 'সকল শ্রেণি';
 
+  const handlePrintReport = () => {
+    if (!Capacitor.isNativePlatform()) {
+      window.print();
+      return;
+    }
+    const toastId = toast.loading('ফি রিপোর্ট PDF তৈরি হচ্ছে...');
+    void printOrExportElement('fee-report-container', `fee-report-${selectedYear}-${selectedMonth}.pdf`)
+      .then(() => toast.success('PDF প্রস্তুত হয়েছে!', { id: toastId }))
+      .catch(() => toast.error('PDF তৈরি করতে সমস্যা হয়েছে।', { id: toastId }));
+  };
+
   return (
     <div id="fee-report-container" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -145,7 +159,7 @@ const FeeReports: React.FC = () => {
           <p className="text-sm text-slate-500 dark:text-slate-400">মাসিক ফি আদায়ের বিস্তারিত রিপোর্ট ও সামারি</p>
         </div>
         <button
-          onClick={() => window.print()}
+          onClick={handlePrintReport}
           className="btn-primary print:hidden h-[42px] px-4 flex items-center gap-2"
           title="প্রিন্ট করুন"
         >

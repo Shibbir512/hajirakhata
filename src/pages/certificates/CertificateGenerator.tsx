@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useParams, useSearchParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -19,7 +20,7 @@ import {
   History,
 } from "lucide-react";
 import DatePicker from "react-datepicker";
-import { saveAs } from "file-saver";
+import { exportBlobFile } from "../../utils/nativeFileExport";
 import toast from "react-hot-toast";
 import clsx from "clsx";
 import { useAuth } from "../../hooks/useAuth";
@@ -402,6 +403,10 @@ const CertificateGenerator: React.FC = () => {
   };
 
   const handleSaveAndPrint = async () => {
+    if (Capacitor.isNativePlatform()) {
+      await handleDownloadPdf();
+      return;
+    }
     const saved = await handleSave();
     if (saved) {
       setTimeout(() => {
@@ -422,7 +427,9 @@ const CertificateGenerator: React.FC = () => {
       const meta = CERTIFICATE_TYPE_META[certificateType];
       const safeName = (studentName || "certificate").replace(/\s+/g, "_");
       const safeMemo = (memoNumber || "doc").replace(/[\/\\]/g, "-");
-      saveAs(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`);
+      await exportBlobFile(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`, {
+        title: `${meta.prefix}-${safeName}`,
+      });
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("Certificate PDF Export Error:", error);

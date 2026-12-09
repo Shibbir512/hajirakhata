@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
 import { useClasses } from "../hooks/useClasses";
 import { useStudents } from "../hooks/useStudents";
@@ -15,7 +16,7 @@ import toast from "react-hot-toast";
 import { calculateResultMetrics } from "../utils/resultCalculations";
 import { convertNumber } from "../utils/numeralConverter";
 import { formatAcademicYear, toEnglishNumber } from "../utils/dateFormatter";
-import { saveAs } from "file-saver";
+import { exportBlobFile, shareBlobFile } from "../utils/nativeFileExport";
 import { StudentMarksheetDocument } from "../components/pdf/StudentMarksheetDocument";
 import { generatePdfFromDom } from "../utils/pdfGenerator";
 import {
@@ -199,6 +200,10 @@ const Marksheet: React.FC = () => {
   };
 
   const handlePrint = () => {
+    if (Capacitor.isNativePlatform()) {
+      void exportToPDF();
+      return;
+    }
     window.print();
   };
 
@@ -348,7 +353,9 @@ const Marksheet: React.FC = () => {
     setIsExporting(true);
     try {
       const pdfBlob = await generatePDFBlob();
-      saveAs(pdfBlob, `Result_Roll_${selectedStudent?.roll}.pdf`);
+      await exportBlobFile(pdfBlob, `Result_Roll_${selectedStudent?.roll}.pdf`, {
+        title: t.title,
+      });
       toast.success("PDF ডাউনলোড সফল হয়েছে!");
     } catch (error) {
       console.error("PDF Error:", error);
@@ -363,21 +370,14 @@ const Marksheet: React.FC = () => {
     try {
       const pdfBlob = await generatePDFBlob();
       const fileName = `Result_Roll_${selectedStudent?.roll}.pdf`;
-      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
-
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: t.title,
-          text: `${selectedStudent?.name} - ${t.title}`,
-        });
-      } else {
-        const shareUrl = window.location.href;
-        const shareText = `${selectedStudent?.name} এর মার্কশিট।`;
-        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText + " " + shareUrl)}`;
-        window.open(whatsappUrl, '_blank');
-        toast.success("WhatsApp এ শেয়ার করার জন্য ওপেন করা হচ্ছে।");
-      }
+      const shareUrl = window.location.href;
+      const shareText = `${selectedStudent?.name} এর মার্কশিট।`;
+      await shareBlobFile(pdfBlob, fileName, {
+        title: t.title,
+        text: `${selectedStudent?.name} - ${t.title}`,
+        fallbackUrl: `https://wa.me/?text=${encodeURIComponent(shareText + " " + shareUrl)}`,
+        onFallbackMessage: () => toast.success("WhatsApp এ শেয়ার করার জন্য ওপেন করা হচ্ছে।"),
+      });
     } catch (error) {
       console.error("Share Error:", error);
       if (error instanceof Error && error.name !== 'AbortError') {
@@ -404,7 +404,9 @@ const Marksheet: React.FC = () => {
       }]
     });
     const blob = await Packer.toBlob(doc);
-    saveAs(blob, `marksheet_roll_${selectedStudent?.roll}.docx`);
+    await exportBlobFile(blob, `marksheet_roll_${selectedStudent?.roll}.docx`, {
+      title: `marksheet_roll_${selectedStudent?.roll}.docx`,
+    });
   };
 
   return (

@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "988935534386",
+    "project_id": "myattendanceapp-41a5d",
+    "storage_bucket": "myattendanceapp-41a5d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:988935534386:android:5ade1c69eb6e75ac32492b",
+        "android_client_info": {
+          "package_name": "com.hajirakhata.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "988935534386-fpib9annm5andfv5ehm8lrrttkgajvua.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hajirakhata.app",
+            "certificate_hash": "d9866ffc4059c8b13a480277312ef8a6d1392ce0"
+          }
+        },
+        {
+          "client_id": "988935534386-gj6tk4c1ihmcvbn0mpnm82pqmkki67s8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hajirakhata.app",
+            "certificate_hash": "5970eacbcf2f283e36ace97ad87ec2891938964b"
+          }
+        },
+        {
+          "client_id": "988935534386-7s2sotaao4p4vulehu6gst6imobb2nkb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAI8n5tLv6SvrLrD8OE3rYNB8qET_qFnoU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "988935534386-7s2sotaao4p4vulehu6gst6imobb2nkb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

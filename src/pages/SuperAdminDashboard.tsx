@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { db } from "../firebase";
-import { collection, getDocs, doc, updateDoc, deleteDoc, query, where, writeBatch } from "firebase/firestore";
-import { Users, BookOpen, Lock, Unlock, Trash2, CheckCircle2, XCircle, Clock, Building2, LogIn } from "lucide-react";
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, query, where, writeBatch, serverTimestamp } from "firebase/firestore";
+import { Users, BookOpen, Lock, Unlock, Trash2, CheckCircle2, XCircle, Clock, Building2, LogIn, Bell, BellOff, Smartphone, Send } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
 import toast from "react-hot-toast";
 import { useAuth } from "../hooks/useAuth";
 import { useNavigate } from "react-router-dom";
@@ -14,6 +15,7 @@ interface OrgStats {
   studentCount: number;
   teacherCount: number;
   isBlocked?: boolean;
+  pushNotificationsAllowed?: boolean;
   status?: string;
   isApproved?: boolean;
   createdBy?: string;
@@ -23,7 +25,7 @@ interface OrgStats {
 }
 
 const SuperAdminDashboard: React.FC = () => {
-  const { joinOrganization } = useAuth();
+  const { joinOrganization, user } = useAuth();
   const navigate = useNavigate();
   const [activeOrgs, setActiveOrgs] = useState<OrgStats[]>([]);
   const [pendingOrgs, setPendingOrgs] = useState<OrgStats[]>([]);
@@ -31,6 +33,11 @@ const SuperAdminDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [orgToDelete, setOrgToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [latestApkVersion, setLatestApkVersion] = useState("1.0");
+  const [apkDownloadUrl, setApkDownloadUrl] = useState("");
+  const [updatePushMessage, setUpdatePushMessage] = useState("নতুন ফিচার ও বাগ ফিক্সসহ অ্যাপের নতুন আপডেট প্রকাশিত হয়েছে।");
+  const [savingApkConfig, setSavingApkConfig] = useState(false);
+  const [sendingUpdatePush, setSendingUpdatePush] = useState(false);
 
   const fetchStats = async () => {
     setLoading(true);
@@ -76,6 +83,7 @@ const SuperAdminDashboard: React.FC = () => {
           studentCount,
           teacherCount,
           isBlocked,
+          pushNotificationsAllowed: Boolean(orgData.pushNotificationsAllowed),
           status: orgData.status || (orgData.isApproved === false ? "pending" : "active"),
           isApproved: orgData.isApproved ?? (orgData.status !== "pending"),
           createdBy: orgData.createdBy,
@@ -108,7 +116,85 @@ const SuperAdminDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchStats();
+    getDoc(doc(db, "globalSettings", "config"))
+      .then((snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          if (typeof data.latestApkVersion === "string" && data.latestApkVersion) {
+            setLatestApkVersion(data.latestApkVersion);
+          }
+          if (typeof data.apkDownloadUrl === "string") {
+            setApkDownloadUrl(data.apkDownloadUrl);
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSaveApkConfig = async () => {
+    const trimmedVer = latestApkVersion.trim();
+    const trimmedUrl = apkDownloadUrl.trim();
+    if (!trimmedVer) {
+      toast.error("APK ভার্সন লিখুন (যেমন: 1.0 বা 1.1)।");
+      return;
+    }
+    if (trimmedUrl && !/^https:\/\//i.test(trimmedUrl)) {
+      toast.error("APK ডাউনলোড লিংকটি অবশ্যই https:// দিয়ে শুরু হতে হবে।");
+      return;
+    }
+    setSavingApkConfig(true);
+    try {
+      await setDoc(
+        doc(db, "globalSettings", "config"),
+        {
+          latestApkVersion: trimmedVer,
+          apkDownloadUrl: trimmedUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      toast.success("APK আপডেট তথ্য সংরক্ষণ করা হয়েছে!");
+    } catch (error: any) {
+      toast.error(`সংরক্ষণ ব্যর্থ: ${error?.message || "ত্রুটি"}`);
+    } finally {
+      setSavingApkConfig(false);
+    }
+  };
+
+  const handleSendAppUpdatePush = async () => {
+    if (!user) return;
+    const msg = updatePushMessage.trim();
+    if (!msg) {
+      toast.error("আপডেট বার্তা লিখুন।");
+      return;
+    }
+    setSendingUpdatePush(true);
+    try {
+      const idToken = await user.getIdToken();
+      const apiBase = Capacitor.isNativePlatform() ? "https://hajirakhata.vercel.app" : "";
+      const resp = await fetch(`${apiBase}/api/send-app-update`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          title: `নতুন অ্যাপ আপডেট (${latestApkVersion.trim() || "নতুন ভার্সন"})`,
+          body: msg,
+          route: "/settings",
+        }),
+      });
+      const result = await resp.json();
+      if (!resp.ok) {
+        throw new Error(result?.error || "পুশ পাঠানো ব্যর্থ হয়েছে");
+      }
+      toast.success(`অনুমোদিত প্রতিষ্ঠানে ${result.sentCount || 0}টি ডিভাইসে আপডেট পুশ পাঠানো হয়েছে।`);
+    } catch (error: any) {
+      toast.error(error?.message || "আপডেট পুশ পাঠানো যায়নি।");
+    } finally {
+      setSendingUpdatePush(false);
+    }
+  };
 
   // Approve organization
   const approveOrganization = async (org: OrgStats) => {
@@ -256,6 +342,30 @@ const SuperAdminDashboard: React.FC = () => {
     }
   };
 
+  const togglePushPermission = async (orgId: string, currentAllowed: boolean) => {
+    setActionLoading(true);
+    try {
+      const nextAllowed = !currentAllowed;
+      await updateDoc(doc(db, "organizations", orgId), {
+        pushNotificationsAllowed: nextAllowed,
+      });
+
+      setActiveOrgs((prev) =>
+        prev.map((org) =>
+          org.id === orgId ? { ...org, pushNotificationsAllowed: nextAllowed } : org
+        )
+      );
+      toast.success(
+        `প্রতিষ্ঠানটির পুশ নোটিফিকেশন ${nextAllowed ? "চালু" : "বন্ধ"} করা হয়েছে।`
+      );
+    } catch (error) {
+      console.error("Error toggling push permission:", error);
+      toast.error("পুশ নোটিফিকেশন অনুমতি পরিবর্তন করতে ব্যর্থ হয়েছে।");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleEnterOrg = async (orgId: string) => {
     setActionLoading(true);
     try {
@@ -281,6 +391,71 @@ const SuperAdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* App Version & Push Broadcast Control (Super Admin Only) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#0F5C7A]/10 text-[#0F5C7A] flex items-center justify-center">
+            <Smartphone className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-slate-800">অ্যাপ ভার্সন ও আপডেট পুশ (Super Admin)</h3>
+            <p className="text-xs text-slate-500">সর্বশেষ APK ভার্সন/ডাউনলোড লিংক সেট করুন এবং শুধুমাত্র পুশ-অনুমোদিত প্রতিষ্ঠানগুলোতে আপডেট বার্তা পাঠান</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">সর্বশেষ APK ভার্সন (latestApkVersion)</label>
+            <input
+              type="text"
+              value={latestApkVersion}
+              onChange={(e) => setLatestApkVersion(e.target.value)}
+              placeholder="1.0"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">APK ডাউনলোড লিংক (apkDownloadUrl)</label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={apkDownloadUrl}
+                onChange={(e) => setApkDownloadUrl(e.target.value)}
+                placeholder="https://github.com/Shibbir512/hajirakhata/releases/latest/download/hajirakhata-release.apk"
+                className="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm"
+              />
+              <button
+                type="button"
+                disabled={savingApkConfig}
+                onClick={handleSaveApkConfig}
+                className="px-4 py-2 bg-[#0F5C7A] hover:bg-[#0F5C7A]/90 text-white rounded-xl text-sm font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {savingApkConfig ? "সেভ হচ্ছে..." : "সংরক্ষণ"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={updatePushMessage}
+            onChange={(e) => setUpdatePushMessage(e.target.value)}
+            placeholder="আপডেট পুশ বার্তা লিখুন..."
+            className="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm"
+          />
+          <button
+            type="button"
+            disabled={sendingUpdatePush}
+            onClick={handleSendAppUpdatePush}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <Send className="w-4 h-4" />
+            <span>{sendingUpdatePush ? "পাঠানো হচ্ছে..." : "আপডেট পুশ পাঠান"}</span>
+          </button>
+        </div>
+      </div>
 
       {/* Tabs for Pending vs Active Orgs */}
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
@@ -406,6 +581,11 @@ const SuperAdminDashboard: React.FC = () => {
                     <span className="text-xs font-bold px-2 py-1 bg-teal-100 text-teal-800 rounded-md">
                       ID: {org.orgCode || org.id.substring(0, 6).toUpperCase()}
                     </span>
+                    {org.pushNotificationsAllowed && (
+                      <span className="text-xs font-bold px-2 py-1 bg-sky-100 text-sky-800 rounded-md">
+                        পুশ চালু
+                      </span>
+                    )}
                     <p className="text-sm text-slate-500 font-mono truncate max-w-[150px] sm:max-w-none">{org.id}</p>
                   </div>
                   {org.creatorEmail && (
@@ -431,6 +611,19 @@ const SuperAdminDashboard: React.FC = () => {
                     <LogIn className="w-5 h-5" />
                   </button>
                   
+                  <button
+                    disabled={actionLoading}
+                    onClick={() => togglePushPermission(org.id, org.pushNotificationsAllowed || false)}
+                    className={`p-2 rounded-full transition-colors disabled:opacity-50 cursor-pointer ${
+                      org.pushNotificationsAllowed
+                        ? "bg-sky-100 text-sky-700 hover:bg-sky-200"
+                        : "bg-slate-100 text-slate-400 hover:bg-slate-200"
+                    }`}
+                    title={org.pushNotificationsAllowed ? "পুশ নোটিফিকেশন বন্ধ করুন" : "পুশ নোটিফিকেশন চালু করুন"}
+                  >
+                    {org.pushNotificationsAllowed ? <Bell className="w-5 h-5" /> : <BellOff className="w-5 h-5" />}
+                  </button>
+
                   <button
                     disabled={actionLoading}
                     onClick={() => toggleBlockStatus(org.id, org.isBlocked || false)}
