@@ -167,18 +167,66 @@ const Login: React.FC = () => {
       localStorage.setItem('tempPhone', phoneNumber.trim());
     }
 
-    // Safety timeout: 20 seconds so the spinner NEVER spins indefinitely
+    // Safety timeout: 25 seconds so the spinner NEVER spins indefinitely
     let isTimedOut = false;
-    const timeoutTimer = setTimeout(() => {
+    let timeoutTimer = setTimeout(() => {
       isTimedOut = true;
       setLoading(false);
       setError("গুগল সাইন-ইন সাড়া দেয়নি। আপনি নিচের ইমেইল ও পাসওয়ার্ড দিয়ে সহজে লগইন করতে পারেন।");
-    }, 20000);
+    }, 25000);
+
+    const isUserCancelled = (err: any) => {
+      const m = String(err?.message || '').toLowerCase();
+      const c = String(err?.code || '').toLowerCase();
+      return (
+        c === 'auth/cancelled-popup-request' ||
+        c === 'auth/popup-closed-by-user' ||
+        m.includes('cancel') ||
+        m.includes('12501') ||
+        m.includes('dismissed')
+      );
+    };
+
+    const shouldFallbackToClassicGoogleSignIn = (err: any) => {
+      if (isUserCancelled(err)) return false;
+      const m = String(err?.message || '').toLowerCase();
+      const c = String(err?.code || '').toLowerCase();
+      if (c === 'auth/network-request-failed' || m.includes('network')) return false;
+      if (m.includes('developer_error') || m.includes('12500')) return false;
+      return (
+        m.includes('credential') ||
+        m.includes('unsupported') ||
+        m.includes('provider') ||
+        m.includes('not available') ||
+        m.includes('unavailable') ||
+        m.includes('cannot find') ||
+        c.includes('credential')
+      );
+    };
     
     try {
       if (Capacitor.isNativePlatform()) {
-        // Native Android Google Sign-In using @capacitor-firebase/authentication
-        const result = await FirebaseAuthentication.signInWithGoogle();
+        // Native Android Google Sign-In: try modern Credential Manager first,
+        // and automatically fall back to classic Google Sign-In if unsupported on the device.
+        let result;
+        try {
+          result = await FirebaseAuthentication.signInWithGoogle({
+            useCredentialManager: true,
+          });
+        } catch (cmErr: any) {
+          if (isTimedOut || !shouldFallbackToClassicGoogleSignIn(cmErr)) {
+            throw cmErr;
+          }
+          clearTimeout(timeoutTimer);
+          timeoutTimer = setTimeout(() => {
+            isTimedOut = true;
+            setLoading(false);
+            setError("গুগল সাইন-ইন সাড়া দেয়নি। আপনি নিচের ইমেইল ও পাসওয়ার্ড দিয়ে সহজে লগইন করতে পারেন।");
+          }, 25000);
+          result = await FirebaseAuthentication.signInWithGoogle({
+            useCredentialManager: false,
+          });
+        }
         clearTimeout(timeoutTimer);
         if (isTimedOut) return;
 
@@ -200,15 +248,18 @@ const Login: React.FC = () => {
       setLoading(false);
 
       const msg = err.message || '';
+      const lowerMsg = msg.toLowerCase();
       const code = err.code || '';
 
       if (code === 'auth/popup-blocked') {
         setError("পপ-আপ ব্লক করা হয়েছে। অনুগ্রহ করে ব্রাউজার সেটিংসে পপ-আপ এলাউ করুন।");
-      } else if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user' || msg.includes('cancel') || msg.includes('12501')) {
+      } else if (isUserCancelled(err)) {
         setError("গুগল সাইন-ইন বাতিল করা হয়েছে। আবার চেষ্টা করুন।");
       } else if (code === 'auth/unauthorized-domain') {
         setError('unauthorized-domain');
-      } else if (msg.includes('10') || msg.includes('12500') || msg.includes('developer_error')) {
+      } else if (lowerMsg.includes('credential manager') || lowerMsg.includes('play services')) {
+        setError("এই ফোনে গুগল সাইন-ইন সার্ভিস সাপোর্ট করছে না। অনুগ্রহ করে Google Play Services আপডেট করুন অথবা নিচের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।");
+      } else if (msg.includes('10') || msg.includes('12500') || lowerMsg.includes('developer_error')) {
         setError("অ্যান্ড্রয়েড গুগল সার্ভিস কনফিগারেশন পেন্ডিং। অনুগ্রহ করে নিচে ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।");
       } else if (msg && (msg.includes('Cross-Origin-Opener-Policy') || msg.includes('COOP'))) {
         setError('coop-error');
