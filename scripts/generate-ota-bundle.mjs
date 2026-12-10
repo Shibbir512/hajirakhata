@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createWriteStream, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
@@ -45,17 +46,21 @@ async function main() {
       .on('error', reject);
   });
 
-  const bundleSize = statSync(bundlePath).size;
+  const bundleBuffer = readFileSync(bundlePath);
+  const bundleSize = bundleBuffer.length;
+  const checksum = createHash('sha256').update(bundleBuffer).digest('hex');
+
   const manifest = {
     version,
     minNativeVersion,
     url: `${basePublicUrl}/ota/bundle.zip?v=${encodeURIComponent(version)}`,
+    checksum,
     builtAt: new Date().toISOString(),
     size: bundleSize,
   };
 
   writeFileSync(path.join(otaDir, 'version.json'), JSON.stringify(manifest, null, 2), 'utf8');
-  console.log(`OTA bundle generated: version=${version}, size=${bundleSize} bytes`);
+  console.log(`OTA bundle generated: version=${version}, size=${bundleSize} bytes, sha256=${checksum}`);
 }
 
 main().catch((err) => {

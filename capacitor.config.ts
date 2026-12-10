@@ -17,7 +17,8 @@ const config: CapacitorConfig = {
     },
     CapacitorUpdater: {
       autoUpdate: false,
-      statsUrl: ''
+      statsUrl: '',
+      responseTimeout: 60
     }
   }
 };

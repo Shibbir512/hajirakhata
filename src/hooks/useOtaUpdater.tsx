@@ -10,6 +10,7 @@ import { db } from '../firebase';
 interface OtaManifest {
   version: string;
   url: string;
+  checksum?: string;
   minNativeVersion?: string;
   notes?: string;
 }
@@ -291,6 +292,7 @@ export const OtaUpdaterProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const downloadedBundle = await CapacitorUpdater.download({
           url: manifest.url,
           version: manifest.version,
+          ...(manifest.checksum ? { checksum: manifest.checksum } : {}),
         });
 
         await CapacitorUpdater.next({ id: downloadedBundle.id });
@@ -304,7 +306,8 @@ export const OtaUpdaterProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         toast.dismiss('ota-downloading');
         console.warn('OTA update check failed:', error);
         if (manual) {
-          toast.error('আপডেট চেক করতে সমস্যা হয়েছে। পরে আবার চেষ্টা করুন।');
+          const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
+          toast.error(`আপডেট চেক করতে সমস্যা হয়েছে${detail}`);
         }
       } finally {
         setIsDownloading(false);
