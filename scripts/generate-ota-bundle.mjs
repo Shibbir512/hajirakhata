@@ -37,7 +37,7 @@ async function main() {
     zip
       .generateNodeStream({
         type: 'nodebuffer',
-        streamFiles: true,
+        streamFiles: false,
         compression: 'DEFLATE',
         compressionOptions: { level: 9 },
       })

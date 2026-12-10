@@ -268,18 +268,25 @@ export const OtaUpdaterProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         const existingList = await CapacitorUpdater.list();
         const alreadyDownloaded = existingList.bundles.find(
-          (b) => b.version === manifest.version && b.status === 'success'
+          (b) =>
+            b.version === manifest.version &&
+            (b.status === 'success' || b.status === 'pending')
         );
 
         if (alreadyDownloaded) {
-          await CapacitorUpdater.next({ id: alreadyDownloaded.id });
-          setReadyBundleId(alreadyDownloaded.id);
-          setReadyVersion(manifest.version);
-          if (manual || notifiedVersionRef.current !== manifest.version) {
-            notifiedVersionRef.current = manifest.version;
-            showRestartReadyToast(manifest.version);
+          try {
+            await CapacitorUpdater.next({ id: alreadyDownloaded.id });
+            setReadyBundleId(alreadyDownloaded.id);
+            setReadyVersion(manifest.version);
+            if (manual || notifiedVersionRef.current !== manifest.version) {
+              notifiedVersionRef.current = manifest.version;
+              showRestartReadyToast(manifest.version);
+            }
+            return;
+          } catch {
+            // Stale/incomplete local bundle folder — delete and re-download cleanly
+            await CapacitorUpdater.delete({ id: alreadyDownloaded.id }).catch(() => {});
           }
-          return;
         }
 
         setIsDownloading(true);
