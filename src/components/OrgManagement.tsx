@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Building2,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import WhatsAppSupportButton from "./WhatsAppSupportButton";
+import { registerBackHandler } from "../utils/navigation";
 
 interface OrgManagementProps {
   onCreateOrg: (name: string) => Promise<string | null>;
@@ -24,6 +25,7 @@ interface OrgManagementProps {
   onLogout: () => void;
   visitedOrgs?: { [key: string]: string };
   onSuccess?: () => void;
+  onBack?: () => void;
 }
 
 const OrgManagement: React.FC<OrgManagementProps> = ({
@@ -33,10 +35,21 @@ const OrgManagement: React.FC<OrgManagementProps> = ({
   onLogout,
   visitedOrgs = {},
   onSuccess,
+  onBack,
 }) => {
   const [mode, setMode] = useState<"select" | "create" | "join">("select");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Return to select mode first when pressing hardware Back from create/join form
+  useEffect(() => {
+    if (mode === "select") return;
+    return registerBackHandler(() => {
+      setMode("select");
+      setInput("");
+      return true;
+    });
+  }, [mode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +111,19 @@ const OrgManagement: React.FC<OrgManagementProps> = ({
       />
       <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#14B8A6]/20 blur-[150px] rounded-full pointer-events-none z-0" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-[#14B8A6]/10 blur-[150px] rounded-full pointer-events-none z-0" />
+
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="পিছনে যান"
+          className="fixed top-4 left-4 z-30 min-h-[44px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-md border border-white/20 text-white text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer"
+          style={{ top: "max(env(safe-area-inset-top), 16px)" }}
+        >
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span className="whitespace-nowrap">পিছনে</span>
+        </button>
+      )}
 
       {/* LEFT PANEL — Branding (desktop only) */}
       <div className="hidden md:flex flex-col w-[45%] lg:w-[50%] relative z-10 p-12 lg:p-16 xl:p-20 justify-between">

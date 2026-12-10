@@ -29,10 +29,12 @@ import {
   Sliders,
   ChevronsDownUp,
   ChevronsUpDown,
+  Layers,
 } from "lucide-react";
 import clsx from "clsx";
 import CsvImportInstructionsModal from "../components/CsvImportInstructionsModal";
 import WhatsAppSupportButton from "../components/WhatsAppSupportButton";
+import { toBengaliNumber } from "../utils/dateFormatter";
 
 type GuideCategory =
   | "all"
@@ -56,13 +58,17 @@ interface GuideItem {
   tip?: string;
 }
 
-const CATEGORY_TABS: { id: GuideCategory; label: string }[] = [
-  { id: "all", label: "সবগুলো" },
-  { id: "setup", label: "শুরু ও সেটআপ" },
-  { id: "attendance_students", label: "হাজিরা ও শিক্ষার্থী" },
-  { id: "results_certificates", label: "ফলাফল ও সনদপত্র" },
-  { id: "fees_reports", label: "ফি ও রিপোর্ট" },
-  { id: "system", label: "অ্যাপ ও সিস্টেম" },
+const CATEGORY_TABS: {
+  id: GuideCategory;
+  label: string;
+  icon: React.ElementType;
+}[] = [
+  { id: "all", label: "সবগুলো", icon: Layers },
+  { id: "setup", label: "শুরু ও সেটআপ", icon: Sliders },
+  { id: "attendance_students", label: "হাজিরা ও শিক্ষার্থী", icon: CalendarCheck },
+  { id: "results_certificates", label: "ফলাফল ও সনদপত্র", icon: Award },
+  { id: "fees_reports", label: "ফি ও রিপোর্ট", icon: Wallet },
+  { id: "system", label: "অ্যাপ ও সিস্টেম", icon: Settings },
 ];
 
 const QUICK_START_STEPS = [
@@ -539,6 +545,21 @@ const Help: React.FC = () => {
     setExpandedGuides((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<GuideCategory, number> = {
+      all: GUIDE_ITEMS.length,
+      setup: 0,
+      attendance_students: 0,
+      results_certificates: 0,
+      fees_reports: 0,
+      system: 0,
+    };
+    GUIDE_ITEMS.forEach((item) => {
+      counts[item.category]++;
+    });
+    return counts;
+  }, []);
+
   const filteredGuides = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return GUIDE_ITEMS.filter((item) => {
@@ -728,7 +749,7 @@ const Help: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToggleExpandAll}
-                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-4 py-2.5 min-h-[44px] rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 hover:border-[#0F5C7A]/60 dark:hover:border-teal-500/60 hover:bg-[#0F5C7A]/[0.04] dark:hover:bg-teal-500/10 text-slate-700 dark:text-slate-200 hover:text-[#0F5C7A] dark:hover:text-teal-300 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {allFilteredExpanded ? (
                         <>
@@ -744,23 +765,51 @@ const Help: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Category Segmented Bar */}
-                  <div className="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800/70 p-1.5 rounded-xl">
-                    {CATEGORY_TABS.map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(tab.id)}
-                        className={clsx(
-                          "px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
-                          selectedCategory === tab.id
-                            ? "bg-white dark:bg-[#111C2E] text-[#0F5C7A] dark:text-teal-300 shadow-xs"
-                            : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                        )}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
+                  {/* Category Filter Buttons */}
+                  <div
+                    role="tablist"
+                    aria-label="নির্দেশিকা ক্যাটাগরি"
+                    className="flex flex-wrap gap-2.5 pt-1"
+                  >
+                    {CATEGORY_TABS.map((tab) => {
+                      const TabIcon = tab.icon;
+                      const isActive = selectedCategory === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => setSelectedCategory(tab.id)}
+                          className={clsx(
+                            "flex-1 min-w-[140px] sm:min-w-fit min-h-[44px] px-4 py-2.5 rounded-xl border text-xs sm:text-[13px] font-bold flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C7A]/40",
+                            isActive
+                              ? "bg-gradient-to-r from-[#0F5C7A] to-[#0E7490] text-white border-[#0F5C7A] shadow-md shadow-[#0F5C7A]/20"
+                              : "bg-white dark:bg-[#0F172A] text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700/80 shadow-xs hover:border-[#0F5C7A]/50 dark:hover:border-teal-500/50 hover:bg-[#0F5C7A]/[0.04] dark:hover:bg-teal-500/10 hover:text-[#0F5C7A] dark:hover:text-teal-300"
+                          )}
+                        >
+                          <TabIcon
+                            className={clsx(
+                              "w-4 h-4 shrink-0 transition-colors",
+                              isActive
+                                ? "text-teal-100"
+                                : "text-[#0F5C7A] dark:text-teal-400"
+                            )}
+                          />
+                          <span>{tab.label}</span>
+                          <span
+                            className={clsx(
+                              "text-[11px] font-semibold tabular-nums",
+                              isActive
+                                ? "text-teal-100/90"
+                                : "text-slate-400 dark:text-slate-500"
+                            )}
+                          >
+                            ({toBengaliNumber(categoryCounts[tab.id])})
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -260,7 +260,6 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 };
 
 const App: React.FC = () => {
-  useCapacitorApp();
   const isSrcDoc = window.location.protocol === 'about:' || window.location.href === 'about:srcdoc' || window.location.origin === 'null';
   const currentPath = window.location.pathname + window.location.search + window.location.hash;
   
@@ -324,8 +323,14 @@ const App: React.FC = () => {
   );
 };
 
+const CapacitorBackBridge = () => {
+  useCapacitorApp();
+  return null;
+};
+
 const AppRoutes = () => (
   <>
+    <CapacitorBackBridge />
     <OfflineIndicator />
     <Suspense fallback={<LoadingFallback />}>
       <Routes>

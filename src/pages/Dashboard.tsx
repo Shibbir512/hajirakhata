@@ -9,19 +9,10 @@ import { useAuth } from "../hooks/useAuth";
 import { toBengaliNumber, getTodayISO, normalizeDateToISO, isLeaveActiveNow } from "../utils/dateFormatter";
 import clsx from "clsx";
 import { useNavigate } from "react-router-dom";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from "recharts";
-
 import StudentSearch from "../components/StudentSearch";
 import { useTheme } from "../context/ThemeContext";
+import DashboardAnalyticsCharts, { WeeklyChartDatum } from "../components/DashboardAnalyticsCharts";
+import { registerBackHandler } from "../utils/navigation";
 
 const Dashboard: React.FC = () => {
   const { user, orgId, role } = useAuth();
@@ -36,16 +27,23 @@ const Dashboard: React.FC = () => {
   const [completedSearchQuery, setCompletedSearchQuery] = useState("");
 
   useEffect(() => {
+    if (!isPendingClassesModalOpen && !isCompletedClassesModalOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsPendingClassesModalOpen(false);
         setIsCompletedClassesModalOpen(false);
       }
     };
-    if (isPendingClassesModalOpen || isCompletedClassesModalOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    const unregisterBack = registerBackHandler(() => {
+      setIsPendingClassesModalOpen(false);
+      setIsCompletedClassesModalOpen(false);
+      return true;
+    });
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      unregisterBack();
+    };
   }, [isPendingClassesModalOpen, isCompletedClassesModalOpen]);
 
   // Refresh dates when the user returns to the tab / unlocks phone
@@ -164,8 +162,10 @@ const Dashboard: React.FC = () => {
     );
   }, [stats.completedClassesList, completedSearchQuery]);
 
-  const chartData = useMemo(() => {
-    const data = [];
+  const chartData = useMemo<WeeklyChartDatum[]>(() => {
+    const bnWeekdays = ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
+    const bnMonths = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলাই", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
+    const data: WeeklyChartDatum[] = [];
     for (let i = 6; i >= 0; i--) {
       const date = new Date();
       date.setDate(date.getDate() - i);
@@ -194,23 +194,30 @@ const Dashboard: React.FC = () => {
 
       let presentCount = 0;
       let absentCount = 0;
+      let leaveCount = 0;
 
       studentStatusMap.forEach((status) => {
         if (status === 'present') presentCount++;
-        if (status === 'absent') absentCount++;
+        else if (status === 'absent') absentCount++;
+        else if (status === 'leave') leaveCount++;
       });
 
+      const dayLabel = bnWeekdays[date.getDay()];
+      const fullDateLabel = `${toBengaliNumber(date.getDate())} ${bnMonths[date.getMonth()]} · ${dayLabel}`;
+
       data.push({
-        name: date.toLocaleDateString("en-US", { weekday: "short" }),
+        name: dayLabel,
+        fullDateLabel,
         Present: presentCount,
         Absent: absentCount,
+        Leave: leaveCount,
       });
     }
     return data;
   }, [attendanceSessions]);
 
   return (
-    <div className="space-y-6 bg-[#F8FAFC] min-h-screen p-6">
+    <div className="space-y-6 bg-[#F8FAFC] dark:bg-transparent min-h-screen p-4 sm:p-6 transition-colors">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <StudentSearch />
       </div>
@@ -289,64 +296,14 @@ const Dashboard: React.FC = () => {
         />
       </div>
 
-      <div className="bg-white dark:bg-[#111C2E] p-6 rounded-[20px] shadow-[0_6px_20px_rgba(0,0,0,0.08)] border border-[#E2E8F0] dark:border-slate-800 transition-colors">
-        <h3 className="font-bold mb-6 tracking-tight text-center text-[#079999] dark:text-[#2DD4BF] text-[17.875px]">
-          সাপ্তাহিক হাজিরার প্রবণতা
-        </h3>
-        <div className="h-80">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-            <BarChart data={chartData}>
-              <defs>
-                <linearGradient id="presentGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#22C55E" />
-                  <stop offset="100%" stopColor="#16A34A" />
-                </linearGradient>
-                <linearGradient id="absentGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#EF4444" />
-                  <stop offset="100%" stopColor="#DC2626" />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? "rgba(255, 255, 255, 0.08)" : "#F1F5F9"} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: isDark ? '#94A3B8' : '#64748B', fontSize: 12, fontWeight: 500 }} dy={10} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: isDark ? '#94A3B8' : '#64748B', fontSize: 12, fontWeight: 500 }} dx={-10} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? "#1E293B" : "#fff",
-                  borderRadius: "12px",
-                  border: isDark ? "1px solid #334155" : "none",
-                  boxShadow: isDark ? "0 8px 24px rgba(0, 0, 0, 0.4)" : "0 4px 20px rgba(0, 0, 0, 0.08)",
-                  padding: "12px",
-                  color: isDark ? "#F8FAFC" : "#0F172A",
-                }}
-                itemStyle={{
-                  color: isDark ? "#E2E8F0" : "#334155",
-                }}
-                labelStyle={{
-                  color: isDark ? "#94A3B8" : "#64748B",
-                  fontWeight: 600,
-                  marginBottom: "4px",
-                }}
-                cursor={{ fill: isDark ? "rgba(255, 255, 255, 0.06)" : "#F8FAFC" }}
-              />
-              <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '14px', fontWeight: 500, color: isDark ? '#CBD5E1' : '#4B5563' }} />
-              <Bar
-                dataKey="Present"
-                name="উপস্থিত"
-                fill="url(#presentGradient)"
-                radius={[8, 8, 8, 8]}
-                barSize={32}
-              />
-              <Bar
-                dataKey="Absent"
-                name="অনুপস্থিত"
-                fill="url(#absentGradient)"
-                radius={[8, 8, 8, 8]}
-                barSize={32}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      <DashboardAnalyticsCharts
+        chartData={chartData}
+        totalStudents={stats.totalStudents}
+        presentToday={stats.presentToday}
+        absentToday={stats.absentToday}
+        leavesOnToday={stats.leavesOnToday}
+        isDark={isDark}
+      />
 
       {isPendingClassesModalOpen && createPortal(
         <div 
@@ -627,10 +584,10 @@ const StatCard = React.memo<StatCardProps>(({
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
       className={clsx(
-        "bg-white rounded-[20px] p-[18px] flex items-center justify-between shadow-[0_6px_20px_rgba(0,0,0,0.08)] border transition-all duration-200 group text-left",
-        onClick 
-          ? `cursor-pointer border-[#E2E8F0] ${hoverBorderColor} hover:shadow-[0_10px_25px_rgba(0,0,0,0.12)] active:scale-[0.98]` 
-          : "cursor-default border-[#E2E8F0]"
+        "bg-white dark:bg-[#111C2E] rounded-[20px] p-[18px] flex items-center justify-between shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.25)] border transition-all duration-200 group text-left",
+        onClick
+          ? `cursor-pointer border-[#E2E8F0] dark:border-slate-800 ${hoverBorderColor} hover:shadow-[0_10px_25px_rgba(0,0,0,0.1)] active:scale-[0.98]`
+          : "cursor-default border-[#E2E8F0] dark:border-slate-800"
       )}
     >
       <div className="flex items-center gap-4 min-w-0 flex-1">
@@ -638,12 +595,12 @@ const StatCard = React.memo<StatCardProps>(({
           <Icon className={clsx("w-6 h-6", color)} strokeWidth={2} />
         </div>
         <div className="flex flex-col min-w-0 flex-1">
-          <p className="text-[13px] sm:text-[14px] text-[#64748B] font-medium truncate">{title}</p>
+          <p className="text-[13px] sm:text-[14px] text-[#64748B] dark:text-slate-400 font-medium truncate">{title}</p>
           <div className="flex items-baseline gap-2">
-            <p className={clsx("text-[26px] sm:text-[28px] font-bold leading-tight", valueColor || "text-[#0F172A]")}>{toBengaliNumber(value)}</p>
+            <p className={clsx("text-[26px] sm:text-[28px] font-bold leading-tight tabular-nums", valueColor || "text-[#0F172A] dark:text-white")}>{toBengaliNumber(value)}</p>
           </div>
           {actionText && (
-            <p className="text-[11px] font-medium text-slate-500 group-hover:text-slate-800 flex items-center gap-1 mt-0.5 transition-colors">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200 flex items-center gap-1 mt-0.5 transition-colors">
               <span>{actionText}</span>
               <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
             </p>
@@ -651,7 +608,7 @@ const StatCard = React.memo<StatCardProps>(({
         </div>
       </div>
       {onClick && (
-        <div className="w-8 h-8 rounded-full bg-slate-50 group-hover:bg-slate-100 flex items-center justify-center text-slate-400 group-hover:text-slate-700 transition-colors shrink-0 ml-2">
+        <div className="w-8 h-8 rounded-full bg-slate-50 dark:bg-slate-800 group-hover:bg-slate-100 dark:group-hover:bg-slate-700 flex items-center justify-center text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors shrink-0 ml-2">
           <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
         </div>
       )}

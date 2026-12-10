@@ -6,9 +6,10 @@ import { collection, getDocs, doc, updateDoc, arrayUnion, getDoc } from "firebas
 import { db } from "../firebase";
 import toast from "react-hot-toast";
 import { SUPER_ADMIN_EMAILS } from "../constants";
+import { performSmartBack } from "../utils/navigation";
 
 const OrgManagementPage: React.FC = () => {
-  const { user, createOrganization, joinOrganization, removeVisitedOrg, logout, visitedOrgs } = useAuth();
+  const { user, orgId, createOrganization, joinOrganization, removeVisitedOrg, logout, visitedOrgs } = useAuth();
   const navigate = useNavigate();
   const [allOrgs, setAllOrgs] = useState<{ [key: string]: string }>({});
   const [hiddenOrgs, setHiddenOrgs] = useState<Set<string>>(new Set());
@@ -90,6 +91,7 @@ const OrgManagementPage: React.FC = () => {
       onLogout={logout}
       visitedOrgs={displayOrgs}
       onSuccess={handleSuccess}
+      onBack={orgId ? () => performSmartBack(navigate, "/org-management") : undefined}
     />
   );
 

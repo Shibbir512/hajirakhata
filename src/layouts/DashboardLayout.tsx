@@ -14,6 +14,7 @@ import toast from "react-hot-toast";
 import clsx from "clsx";
 import { SUPER_ADMIN_EMAILS } from "../constants";
 import { PushNotificationProvider } from "../hooks/usePushNotifications";
+import { registerBackHandler } from "../utils/navigation";
 
 const DashboardLayout: React.FC = () => {
   const { orgId, loading, role, user, status, logout, notificationPreferences } = useAuth();
@@ -225,15 +226,22 @@ const DashboardLayout: React.FC = () => {
     return () => unsubscribe();
   }, [user, orgId, role, db, navigate, notificationPreferences?.joinRequests]);
 
-  // Handle mobile hardware back button
+  // Close presentation mode or sidebar drawer first when back is triggered
   useEffect(() => {
-    const handlePopState = (event: PopStateEvent) => {
-      // Browser back button or mobile back gesture handles this automatically
-      // but we can add custom logic here if needed
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    if (!isPresentationMode) return;
+    return registerBackHandler(() => {
+      setIsPresentationMode(false);
+      return true;
+    });
+  }, [isPresentationMode]);
+
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    return registerBackHandler(() => {
+      setIsSidebarOpen(false);
+      return true;
+    });
+  }, [isSidebarOpen]);
 
   if (loading) {
     return (
@@ -320,14 +328,6 @@ const DashboardLayout: React.FC = () => {
       </div>
     );
   }
-
-  const handleBack = () => {
-    if (location.pathname === "/attendance/history") {
-      navigate("/attendance");
-    } else {
-      navigate("/");
-    }
-  };
 
   return (
     <PushNotificationProvider>

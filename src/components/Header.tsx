@@ -1,9 +1,10 @@
-import React from "react";
-import { Bell, Sun, Moon } from "lucide-react";
+import React, { useEffect } from "react";
+import { ArrowLeft, Bell, Sun, Moon } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { PWAInstallButton } from "./PWAInstallButton";
 import { useTheme } from "../context/ThemeContext";
+import { getRouteMeta, performSmartBack, runTopBackHandler } from "../utils/navigation";
 
 const MosqueIcon = ({ className }: { className?: string }) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -14,81 +15,131 @@ const MosqueIcon = ({ className }: { className?: string }) => (
 interface HeaderProps {
   onMenuClick: () => void;
   onTogglePresentationMode?: () => void;
+  onBack?: () => void;
 }
 
-const Header: React.FC<HeaderProps> = ({ onMenuClick, onTogglePresentationMode }) => {
+const Header: React.FC<HeaderProps> = ({ onBack }) => {
   const { orgName } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
 
-  const getPageTitle = () => {
-    if (location.pathname.startsWith("/attendance/history")) return "হাজিরা ইতিহাস";
-    if (location.pathname.startsWith("/attendance/reports") || location.pathname === "/reports") return "হাজিরা রিপোর্ট";
-    if (location.pathname.startsWith("/attendance/leave")) return "ছুটি ব্যবস্থাপনা";
-    if (location.pathname.startsWith("/attendance/struck-off")) return "নাম কাটা শিক্ষার্থী";
-    if (location.pathname.startsWith("/attendance")) return "হাজিরা নিন";
+  const routeMeta = getRouteMeta(location.pathname);
+  const showBackButton = !routeMeta.isRoot;
+  const displayOrgName =
+    orgName || (location.pathname === "/super-admin" ? "সুপার অ্যাডমিন" : "দারুল উলুম দত্তপাড়া");
 
-    if (location.pathname.startsWith("/result-entry")) return "ফলাফল এন্ট্রি";
-    if (location.pathname.startsWith("/result-reports")) return "ফলাফল রিপোর্ট";
-    if (location.pathname.startsWith("/result-settings")) return "ফলাফল সেটিংস";
-    if (location.pathname.startsWith("/marksheet")) return "মার্কশিট";
-
-    if (location.pathname.startsWith("/fees/collection")) return "ফি আদায় এন্ট্রি";
-    if (location.pathname.startsWith("/fees/reports")) return "ফি আদায় রিপোর্ট";
-    if (location.pathname.startsWith("/fees/setup")) return "শ্রেণিভিত্তিক ফি নির্ধারণ";
-    if (location.pathname.startsWith("/fees/categories")) return "ফি খাত";
-
-    if (location.pathname.startsWith("/calendar")) return "ক্যালেন্ডার";
-    if (location.pathname.startsWith("/alumni")) return "প্রাক্তন শিক্ষার্থী";
-    if (location.pathname.startsWith("/subjects")) return "বিষয় ব্যবস্থাপনা";
-    if (location.pathname.startsWith("/exams")) return "পরীক্ষা ব্যবস্থাপনা";
-    if (location.pathname.startsWith("/academic-years")) return "শিক্ষাবর্ষ ব্যবস্থাপনা";
-    if (location.pathname.startsWith("/holidays")) return "ছুটির তালিকা";
-    if (location.pathname.startsWith("/announcements")) return "ঘোষণা";
-
-    switch (location.pathname) {
-      case "/": return "ড্যাশবোর্ড";
-      case "/students": return "শিক্ষার্থী";
-      case "/classes": return "শ্রেণি";
-      case "/reports": return "হাজিরা রিপোর্ট";
-      case "/settings": return "সেটিংস";
-      case "/super-admin": return "সুপার অ্যাডমিন ড্যাশবোর্ড";
-      default: return "";
+  const handleBackClick = () => {
+    if (runTopBackHandler()) {
+      return;
     }
+    if (onBack) {
+      onBack();
+      return;
+    }
+    performSmartBack(navigate, location.pathname);
   };
 
+  // Support Alt + LeftArrow keyboard shortcut on desktop web
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.key === "ArrowLeft") {
+        const target = e.target as HTMLElement | null;
+        const isTyping =
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable);
+        if (isTyping) return;
+
+        e.preventDefault();
+        if (runTopBackHandler()) return;
+        if (!routeMeta.isRoot) {
+          performSmartBack(navigate, location.pathname);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [location.pathname, navigate, routeMeta.isRoot]);
+
+  const showParentBreadcrumb =
+    showBackButton && routeMeta.parentPath !== "/" && Boolean(routeMeta.parentLabel);
+
   return (
-    <header 
+    <header
       className="sticky top-0 left-0 right-0 flex items-center justify-between px-4 z-[90] shrink-0 bg-[#0F5C7A] dark:bg-[#0A3D52] shadow-sm transition-colors duration-200 print:hidden"
-      style={{ 
-        paddingTop: 'max(env(safe-area-inset-top), 16px)',
-        paddingBottom: '16px',
+      style={{
+        paddingTop: "max(env(safe-area-inset-top), 12px)",
+        paddingBottom: "12px",
       }}
     >
-      <div className="flex items-center gap-3 relative z-10 w-full">
-        {/* Mosque Icon */}
-        <div className="flex items-center justify-center shrink-0">
-          <MosqueIcon className="w-7 h-7 text-white" />
-        </div>
-        
-        {/* Title & Subtitle */}
+      <div className="flex items-center gap-2.5 sm:gap-3 relative z-10 w-full min-w-0">
+        {/* Left Affordance: Smart Back Button on subpages, Mosque Icon on Home */}
+        {showBackButton ? (
+          <button
+            type="button"
+            onClick={handleBackClick}
+            aria-label="পিছনে যান"
+            title="পিছনে যান (Alt + ←)"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:h-10 sm:px-3 -ml-1.5 sm:ml-0 rounded-xl bg-white/12 hover:bg-white/22 active:scale-95 transition-all flex items-center justify-center gap-1.5 text-white shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <ArrowLeft className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="hidden sm:inline text-[13.5px] font-semibold whitespace-nowrap">
+              পিছনে
+            </span>
+          </button>
+        ) : (
+          <div className="flex items-center justify-center shrink-0 w-9 h-9 rounded-xl bg-white/10">
+            <MosqueIcon className="w-6 h-6 text-white" />
+          </div>
+        )}
+
+        {/* Title & Context Subtitle */}
         <div className="flex flex-col justify-center flex-1 min-w-0">
-          <h1 className="text-[18px] font-bold text-white leading-tight truncate">
-            {orgName || (location.pathname === "/super-admin" ? "সুপার অ্যাডমিন" : "দারুল উলুম দত্তপাড়া")}
-          </h1>
-          <p className="text-[13px] font-medium text-white/80 mt-0.5 truncate">
-            {getPageTitle()}
-          </p>
+          {showBackButton ? (
+            <>
+              <h1 className="text-[17px] sm:text-[18px] font-bold text-white leading-tight truncate">
+                {routeMeta.title}
+              </h1>
+              <div className="flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-medium text-white/75 mt-0.5 min-w-0">
+                {showParentBreadcrumb && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigate(routeMeta.parentPath)}
+                      className="hover:text-white hover:underline transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {routeMeta.parentLabel}
+                    </button>
+                    <span aria-hidden="true" className="text-white/45 shrink-0">
+                      /
+                    </span>
+                  </>
+                )}
+                <span className="truncate">{displayOrgName}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <h1 className="text-[17px] sm:text-[18px] font-bold text-white leading-tight truncate">
+                {displayOrgName}
+              </h1>
+              <p className="text-[12.5px] font-medium text-white/80 mt-0.5 truncate">
+                {routeMeta.title}
+              </p>
+            </>
+          )}
         </div>
-        
+
         {/* Header Actions: Theme Toggle, Install & Notification */}
         <div className="shrink-0 ml-2 flex items-center gap-1.5 sm:gap-2">
-          {/* Theme Toggle Button */}
           <button
+            type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === "dark" ? "লাইট মোডে পরিবর্তন করুন" : "ডার্ক মোডে পরিবর্তন করুন"}
             title={resolvedTheme === "dark" ? "লাইট মোড" : "ডার্ক মোড"}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition-all flex items-center justify-center text-white"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition-all flex items-center justify-center text-white cursor-pointer"
           >
             {resolvedTheme === "dark" ? (
               <Sun className="w-[18px] h-[18px] text-amber-300 transition-transform duration-200 rotate-0" />
@@ -98,10 +149,13 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, onTogglePresentationMode }
           </button>
 
           <PWAInstallButton />
-          
-          <button 
-            aria-label="বিজ্ঞপ্তি" 
-            className="relative w-9 h-9 rounded-full hover:bg-white/10 active:scale-95 transition-colors flex items-center justify-center"
+
+          <button
+            type="button"
+            onClick={() => navigate("/announcements")}
+            aria-label="ঘোষণা ও বিজ্ঞপ্তি"
+            title="ঘোষণা ও নোটিশ"
+            className="relative w-9 h-9 rounded-full hover:bg-white/10 active:scale-95 transition-colors flex items-center justify-center cursor-pointer"
           >
             <Bell className="w-[18px] h-[18px] text-white" />
           </button>
@@ -112,3 +166,4 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, onTogglePresentationMode }
 };
 
 export default Header;
+
