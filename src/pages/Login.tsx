@@ -206,6 +206,9 @@ const Login: React.FC = () => {
     
     try {
       if (Capacitor.isNativePlatform()) {
+        if (!Capacitor.isPluginAvailable('FirebaseAuthentication')) {
+          throw new Error('FirebaseAuthentication plugin is not implemented on android');
+        }
         // Native Android Google Sign-In: try modern Credential Manager first,
         // and automatically fall back to classic Google Sign-In if unsupported on the device.
         let result;
@@ -257,6 +260,8 @@ const Login: React.FC = () => {
         setError("গুগল সাইন-ইন বাতিল করা হয়েছে। আবার চেষ্টা করুন।");
       } else if (code === 'auth/unauthorized-domain') {
         setError('unauthorized-domain');
+      } else if (lowerMsg.includes('not implemented') || code === 'UNIMPLEMENTED') {
+        setError("অ্যান্ড্রয়েড গুগল সাইন-ইন প্লাগইন সক্রিয় নয় (APK-তে google-services.json অনুপস্থিত)। অনুগ্রহ করে সঠিক Release APK ইনস্টল করুন অথবা নিচে ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।");
       } else if (lowerMsg.includes('credential manager') || lowerMsg.includes('play services')) {
         setError("এই ফোনে গুগল সাইন-ইন সার্ভিস সাপোর্ট করছে না। অনুগ্রহ করে Google Play Services আপডেট করুন অথবা নিচের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।");
       } else if (msg.includes('10') || msg.includes('12500') || lowerMsg.includes('developer_error')) {
