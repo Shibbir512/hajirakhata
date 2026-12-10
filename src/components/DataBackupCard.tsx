@@ -22,11 +22,13 @@ import { exportBlobFile } from "../utils/nativeFileExport";
 interface DataBackupCardProps {
   className?: string;
   variant?: "full" | "compact";
+  embedded?: boolean;
 }
 
 export const DataBackupCard: React.FC<DataBackupCardProps> = ({ 
   className = "",
-  variant = "full"
+  variant = "full",
+  embedded = false
 }) => {
   const { user, orgId, orgName, role } = useAuth();
   const [isExporting, setIsExporting] = useState(false);
@@ -279,34 +281,44 @@ export const DataBackupCard: React.FC<DataBackupCardProps> = ({
   }
 
   return (
-    <div className={`card-premium p-6 sm:p-8 border border-emerald-100 dark:border-slate-800 bg-gradient-to-br from-white via-white to-emerald-50/25 dark:from-[#111C2E] dark:via-[#111C2E] dark:to-slate-900 relative overflow-hidden ${className}`}>
-      {/* Decorative top ribbon */}
-      <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-[#0F5C7A]"></div>
+    <div
+      className={
+        embedded
+          ? `relative ${className}`
+          : `card-premium p-6 sm:p-8 border border-emerald-100 dark:border-slate-800 bg-gradient-to-br from-white via-white to-emerald-50/25 dark:from-[#111C2E] dark:via-[#111C2E] dark:to-slate-900 relative overflow-hidden ${className}`
+      }
+    >
+      {!embedded && (
+        <>
+          {/* Decorative top ribbon */}
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-[#0F5C7A]"></div>
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
-            <Database className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-                ডাটা ব্যাকআপ ও এক্সপোর্ট (JSON Backup)
-              </h3>
-              <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full font-bold">
-                অফলাইন সেফ
-              </span>
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
+                <Database className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+                    ডাটা ব্যাকআপ ও এক্সপোর্ট (JSON Backup)
+                  </h3>
+                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full font-bold">
+                    অফলাইন সেফ
+                  </span>
+                </div>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  আপনার প্রতিষ্ঠানের সমস্ত হাজিরা খাতা এবং পরীক্ষার ফলাফলের একটি সম্পূর্ণ ম্যানুয়াল কপি JSON ফাইল হিসেবে আপনার ডিভাইসে সংরক্ষণ করুন।
+                </p>
+              </div>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              আপনার প্রতিষ্ঠানের সমস্ত হাজিরা খাতা এবং পরীক্ষার ফলাফলের একটি সম্পূর্ণ ম্যানুয়াল কপি JSON ফাইল হিসেবে আপনার ডিভাইসে সংরক্ষণ করুন।
-            </p>
           </div>
-        </div>
-      </div>
+        </>
+      )}
 
       {/* Features & Options Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 my-6">
+      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${embedded ? "mb-6" : "my-6"}`}>
         {/* Attendance Option */}
         <label 
           className={`flex items-start gap-3 p-4 rounded-2xl border transition-all cursor-pointer ${

@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save, Smartphone, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save, Smartphone, RefreshCw, CheckCircle2, AlertCircle, ChevronDown, ChevronsUpDown, Database } from "lucide-react";
 import { doc, updateDoc, collection, query, where, getDocs, getDoc, deleteField, deleteDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { deleteUser, updateProfile } from "firebase/auth";
 import { db, auth, storage } from "../firebase";
@@ -22,6 +23,106 @@ import {
   resolveHeadTitleBn,
   resolveLeftSignatureLabel,
 } from "../utils/signatureDesignations";
+
+interface CollapsibleSettingsCardProps {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  iconClassName?: string;
+  badge?: React.ReactNode;
+  isOpen: boolean;
+  onToggle: (id: string) => void;
+  danger?: boolean;
+  children: React.ReactNode;
+}
+
+const CollapsibleSettingsCard: React.FC<CollapsibleSettingsCardProps> = ({
+  id,
+  title,
+  subtitle,
+  icon,
+  iconClassName = "bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 text-[#0F5C7A] dark:text-[#2DD4BF]",
+  badge,
+  isOpen,
+  onToggle,
+  danger = false,
+  children,
+}) => (
+  <div
+    className={`card-premium overflow-hidden transition-all duration-200 ${
+      danger
+        ? "border-rose-200/80 dark:border-rose-900/50 relative"
+        : isOpen
+          ? "ring-1 ring-[#0F5C7A]/15 dark:ring-teal-500/20"
+          : ""
+    }`}
+  >
+    {danger && (
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-400 to-pink-500" />
+    )}
+    <button
+      type="button"
+      onClick={() => onToggle(id)}
+      aria-expanded={isOpen}
+      className="w-full flex items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+    >
+      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        <div
+          className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border border-white/80 dark:border-slate-700/70 shadow-sm ${iconClassName}`}
+        >
+          {icon}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3
+              className={`text-base sm:text-lg font-bold tracking-tight ${
+                danger
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-slate-800 dark:text-slate-100"
+              }`}
+            >
+              {title}
+            </h3>
+            {badge}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            {subtitle}
+          </p>
+        </div>
+      </div>
+
+      <div
+        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
+          isOpen
+            ? danger
+              ? "bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 rotate-180"
+              : "bg-[#0F5C7A]/10 dark:bg-teal-500/20 text-[#0F5C7A] dark:text-teal-300 rotate-180"
+            : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+        }`}
+      >
+        <ChevronDown className="w-4 h-4" />
+      </div>
+    </button>
+
+    <AnimatePresence initial={false}>
+      {isOpen && (
+        <motion.div
+          key={`${id}-content`}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.22, ease: "easeInOut" }}
+          className="overflow-hidden"
+        >
+          <div className="px-4 pb-5 pt-4 sm:px-6 sm:pb-6 sm:pt-5 border-t border-slate-100 dark:border-slate-800/80">
+            {children}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  </div>
+);
 
 const Settings: React.FC = () => {
   const { user, orgId, role, phone, photoURL, logout, visitedOrgs, isApprovalEnabled, supportWhatsApp, notificationPreferences, attendanceReminderEnabled, attendanceReminderTime, pushNotificationsAllowed } = useAuth();
@@ -122,7 +223,38 @@ const Settings: React.FC = () => {
 
 
 
-  const isSuperAdmin = user?.email && SUPER_ADMIN_EMAILS.includes(user.email);
+  const isSuperAdmin = Boolean(user?.email && SUPER_ADMIN_EMAILS.includes(user.email));
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+
+  const visibleSectionIds = useMemo(() => {
+    const ids = ["profile", "organization", "signatures", "notifications"];
+    if (isNativeOtaSupported) ids.push("ota");
+    if (role === "admin") ids.push("staff");
+    ids.push("backup");
+    if (isSuperAdmin) {
+      ids.push("pending-users", "whatsapp", "system-overview");
+    }
+    ids.push("danger");
+    return ids;
+  }, [isNativeOtaSupported, role, isSuperAdmin]);
+
+  const areAllExpanded = visibleSectionIds.length > 0 && visibleSectionIds.every((id) => openSections[id]);
+
+  const toggleSection = (id: string) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleToggleAllSections = () => {
+    if (areAllExpanded) {
+      setOpenSections({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const id of visibleSectionIds) {
+        next[id] = true;
+      }
+      setOpenSections(next);
+    }
+  };
 
   const handleToggleNotificationPreference = async (key: 'signupRequests' | 'joinRequests') => {
     if (!user) return;
@@ -467,16 +599,82 @@ const Settings: React.FC = () => {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      
+  const headTitlePreview = resolveHeadTitleBn({ headDesignation, headDesignationCustom });
+  const leftTitlePreview = resolveLeftSignatureLabel(
+    { leftSignatureDesignation, leftSignatureCustom },
+    "bn",
+    "শ্রেণি শিক্ষকের স্বাক্ষর"
+  );
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+  return (
+    <div className="max-w-4xl mx-auto space-y-6 pb-8">
+      {/* Modern Profile Overview & Quick Controls Header */}
+      <div className="card-premium p-4 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="relative shrink-0">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-tr from-[#0F5C7A]/15 to-[#14B8A6]/15 rounded-full flex items-center justify-center text-[#0F5C7A] dark:text-[#2DD4BF] shadow-inner border-2 border-white dark:border-slate-700 overflow-hidden">
+                {photoURL ? (
+                  <img src={photoURL} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  <User className="w-7 h-7" />
+                )}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 truncate">
+                  {user?.displayName || "সেটিংস"}
+                </h2>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#0F5C7A]/10 dark:bg-teal-500/20 text-[#0F5C7A] dark:text-teal-300">
+                  {isSuperAdmin ? "সুপার অ্যাডমিন" : role === "admin" ? "অ্যাডমিন" : "শিক্ষক"}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                {orgName || "প্রতিষ্ঠান"} {user?.email ? `• ${user.email}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleAllSections}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            >
+              <ChevronsUpDown className="w-4 h-4" />
+              <span>{areAllExpanded ? "সব বন্ধ করুন" : "সব খুলুন"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>সাইন আউট</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Group 1: Account & Institution */}
+      <div className="space-y-3">
+        <p className="px-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          অ্যাকাউন্ট ও প্রতিষ্ঠান
+        </p>
+
         {/* Profile Section */}
-        <div className="card-premium p-8">
-          <div className="flex items-center gap-4 mb-8">
+        <CollapsibleSettingsCard
+          id="profile"
+          title="প্রোফাইল সেটিংস"
+          subtitle={`${user?.displayName || "অ্যাকাউন্ট"} • ${userPhone || "ফোন নম্বর যুক্ত নেই"}`}
+          icon={<User className="w-5 h-5" />}
+          isOpen={Boolean(openSections["profile"])}
+          onToggle={toggleSection}
+        >
+          <div className="flex items-center gap-4 mb-6">
             <div className="relative group">
-              <div className="w-20 h-20 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] shadow-inner border-2 border-white overflow-hidden relative">
+              <div className="w-20 h-20 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] dark:text-[#2DD4BF] shadow-inner border-2 border-white dark:border-slate-700 overflow-hidden relative">
                 {photoURL ? (
                   <img src={photoURL} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
@@ -493,19 +691,19 @@ const Settings: React.FC = () => {
                 <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} disabled={isUploading} />
               </label>
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                প্রোফাইল সেটিংস
-              </h3>
-              <p className="text-sm text-slate-500 mt-1">
-                আপনার অ্যাকাউন্টের তথ্য পরিচালনা করুন
-              </p>
+              <div>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  প্রোফাইল ছবি ও অ্যাকাউন্ট তথ্য
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  ছবি পরিবর্তন এবং ফোন নম্বর আপডেট করুন
+                </p>
+              </div>
             </div>
-          </div>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                 পুরো নাম
               </label>
               <div className="relative">
@@ -589,24 +787,17 @@ const Settings: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </CollapsibleSettingsCard>
 
         {/* Organization Section */}
-        <div className="card-premium p-8">
-          <div className="flex items-center gap-4 mb-8">
-            <div className="w-14 h-14 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] shadow-inner border border-white">
-              <Building className="w-7 h-7" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-                প্রতিষ্ঠান
-              </h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                আপনার প্রতিষ্ঠানের তথ্য পরিচালনা করুন
-              </p>
-            </div>
-          </div>
-
+        <CollapsibleSettingsCard
+          id="organization"
+          title="প্রতিষ্ঠান"
+          subtitle={`${orgName || "প্রতিষ্ঠানের নাম"}${orgCode ? ` • পাবলিক আইডি: ${orgCode}` : ""}`}
+          icon={<Building className="w-5 h-5" />}
+          isOpen={Boolean(openSections["organization"])}
+          onToggle={toggleSection}
+        >
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -679,26 +870,17 @@ const Settings: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        </CollapsibleSettingsCard>
 
         {/* Signature & Designation Settings Section */}
-        <div className="col-span-1 md:col-span-2 card-premium p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] dark:text-[#2DD4BF] shadow-inner border border-white dark:border-slate-700 shrink-0">
-                <PenTool className="w-7 h-7" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-                  স্বাক্ষর ও পদবি সেটিংস
-                </h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  মার্কশিট, টেবুলেশন শীট, পাবলিক রেজাল্ট ও সনদপত্রে স্বয়ংক্রিয়ভাবে প্রদর্শিত স্বাক্ষরের পদবি নির্ধারণ করুন
-                </p>
-              </div>
-            </div>
-          </div>
-
+        <CollapsibleSettingsCard
+          id="signatures"
+          title="স্বাক্ষর ও পদবি সেটিংস"
+          subtitle={`${headTitlePreview} • ${leftTitlePreview}`}
+          icon={<PenTool className="w-5 h-5" />}
+          isOpen={Boolean(openSections["signatures"])}
+          onToggle={toggleSection}
+        >
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Right Signature: Institution Head */}
             <div className="p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 space-y-4">
@@ -898,25 +1080,40 @@ const Settings: React.FC = () => {
               </button>
             </div>
           )}
-        </div>
+        </CollapsibleSettingsCard>
+      </div>
+
+      {/* Group 2: Notifications & App */}
+      <div className="space-y-3">
+        <p className="px-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          নোটিফিকেশন ও অ্যাপ
+        </p>
 
         {/* Notification Preferences Section */}
-        <div className="col-span-1 md:col-span-2 card-premium p-8">
-          <div className="flex items-center gap-4 mb-8">
-            <div className="w-14 h-14 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] shadow-inner border border-white">
-              <Bell className="w-7 h-7" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                নোটিফিকেশন সেটিংস
-              </h3>
-              <p className="text-sm text-slate-500 mt-1">
-                আপনার নোটিফিকেশন পছন্দসমূহ পরিচালনা করুন
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-6">
+        <CollapsibleSettingsCard
+          id="notifications"
+          title="নোটিফিকেশন ও রিমাইন্ডার"
+          subtitle={`${
+            attendanceReminderEnabled ? `দৈনিক রিমাইন্ডার: ${attendanceReminderTime}` : "দৈনিক রিমাইন্ডার বন্ধ"
+          }${
+            pushNotificationsAllowed && isNativePushSupported
+              ? isNativePushEnabled
+                ? " • APK পুশ চালু"
+                : " • APK পুশ বন্ধ"
+              : ""
+          }`}
+          icon={<Bell className="w-5 h-5" />}
+          badge={
+            pushNotificationsAllowed && isNativePushSupported && isNativePushEnabled && isNativePushRegistered ? (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                পুশ সক্রিয়
+              </span>
+            ) : undefined
+          }
+          isOpen={Boolean(openSections["notifications"])}
+          onToggle={toggleSection}
+        >
+          <div className="space-y-4">
             {isSuperAdmin && (
               <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800">
                 <div>
@@ -1066,68 +1263,89 @@ const Settings: React.FC = () => {
             </div>
             )}
 
-            {/* Self-Hosted OTA Auto-Update Control (Android APK) */}
-            {isNativeOtaSupported && (
-              <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 w-9 h-9 rounded-lg bg-[#0F5C7A]/10 text-[#0F5C7A] flex items-center justify-center shrink-0">
-                    <RefreshCw className={`w-5 h-5 ${isCheckingOta || isDownloadingOta ? 'animate-spin' : ''}`} />
-                  </div>
-                  <div>
-                    <h4 className="font-medium text-slate-800 dark:text-slate-100">
-                      অ্যাপ অটো-আপডেট (OTA)
-                    </h4>
-                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      বর্তমান ভার্সন: <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{otaCurrentVersion}</span>
-                      {otaReadyVersion && ` • নতুন ভার্সন (${otaReadyVersion}) রিস্টার্টের জন্য প্রস্তুত`}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {otaReadyVersion ? (
-                    <button
-                      type="button"
-                      onClick={() => void applyOtaUpdate()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#0F5C7A] text-white hover:bg-[#0F5C7A]/90 transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>রিস্টার্ট করে আপডেট করুন</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void checkOtaUpdate(true)}
-                      disabled={isCheckingOta || isDownloadingOta}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isCheckingOta || isDownloadingOta ? 'animate-spin' : ''}`} />
-                      <span>{isDownloadingOta ? 'ডাউনলোড হচ্ছে...' : isCheckingOta ? 'যাচাই হচ্ছে...' : 'আপডেট চেক করুন'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
-        </div>
+        </CollapsibleSettingsCard>
 
+        {/* Self-Hosted OTA Auto-Update Control (Android APK) */}
+        {isNativeOtaSupported && (
+          <CollapsibleSettingsCard
+            id="ota"
+            title="অ্যাপ অটো-আপডেট (OTA)"
+            subtitle={`বর্তমান ভার্সন: ${otaCurrentVersion}${otaReadyVersion ? ` • ${otaReadyVersion} প্রস্তুত` : ""}`}
+            icon={<RefreshCw className={`w-5 h-5 ${isCheckingOta || isDownloadingOta ? "animate-spin" : ""}`} />}
+            badge={
+              otaReadyVersion ? (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                  আপডেট প্রস্তুত
+                </span>
+              ) : (
+                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {otaCurrentVersion}
+                </span>
+              )
+            }
+            isOpen={Boolean(openSections["ota"])}
+            onToggle={toggleSection}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <h4 className="font-medium text-slate-800 dark:text-slate-100">
+                  অ্যাপ ভার্সন ব্যবস্থাপনা
+                </h4>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  বর্তমান ভার্সন: <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{otaCurrentVersion}</span>
+                  {otaReadyVersion && ` • নতুন ভার্সন (${otaReadyVersion}) রিস্টার্টের জন্য প্রস্তুত`}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {otaReadyVersion ? (
+                  <button
+                    type="button"
+                    onClick={() => void applyOtaUpdate()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#0F5C7A] text-white hover:bg-[#0F5C7A]/90 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>রিস্টার্ট করে আপডেট করুন</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void checkOtaUpdate(true)}
+                    disabled={isCheckingOta || isDownloadingOta}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingOta || isDownloadingOta ? 'animate-spin' : ''}`} />
+                    <span>{isDownloadingOta ? 'ডাউনলোড হচ্ছে...' : isCheckingOta ? 'যাচাই হচ্ছে...' : 'আপডেট চেক করুন'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </CollapsibleSettingsCard>
+        )}
+      </div>
+
+      {/* Group 3: Management & Backup */}
+      <div className="space-y-3">
+        <p className="px-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          ব্যবস্থাপনা ও ডাটা
+        </p>
 
         {/* Staff Management Section (Admin Only) */}
         {role === "admin" && (
-          <div className="col-span-1 md:col-span-2 card-premium p-8">
-            <div className="flex items-center gap-4 mb-8">
-              <div className="w-14 h-14 bg-gradient-to-tr from-[#0F5C7A]/10 to-[#14B8A6]/10 rounded-full flex items-center justify-center text-[#0F5C7A] shadow-inner border border-white">
-                <Users className="w-7 h-7" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                  স্টাফ ম্যানেজমেন্ট
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">
-                  আপনার প্রতিষ্ঠানের ব্যবহারকারীদের পরিচালনা করুন
-                </p>
-              </div>
-            </div>
+          <CollapsibleSettingsCard
+            id="staff"
+            title="স্টাফ ম্যানেজমেন্ট"
+            subtitle="আপনার প্রতিষ্ঠানের শিক্ষক ও অ্যাডমিন পরিচালনা করুন"
+            icon={<Users className="w-5 h-5" />}
+            badge={
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                {staff.length} জন
+              </span>
+            }
+            isOpen={Boolean(openSections["staff"])}
+            onToggle={toggleSection}
+          >
 
             {loadingStaff ? (
               <div className="flex justify-center py-8">
@@ -1248,32 +1466,66 @@ const Settings: React.FC = () => {
             ) : (
               <p className="text-center text-slate-500 py-8">কোনো স্টাফ পাওয়া যায়নি।</p>
             )}
-          </div>
+          </CollapsibleSettingsCard>
         )}
 
-        {/* Pending Users Section (Super Admin Only) */}
-        {isSuperAdmin && (
-          <div className="col-span-1 md:col-span-2 card-premium p-8">
-            <div className="flex items-center justify-between mb-8">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 bg-gradient-to-tr from-amber-100 to-orange-100 rounded-full flex items-center justify-center text-amber-600 shadow-inner border border-white">
-                  <Users className="w-7 h-7" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                    অপেক্ষমান ব্যবহারকারী (সুপার অ্যাডমিন)
-                  </h3>
-                  <p className="text-sm text-slate-500 mt-1">
-                    যেসব ব্যবহারকারী অনুমোদনের অপেক্ষায় আছেন
-                  </p>
-                </div>
-              </div>
+        {/* Data Backup & Export Section */}
+        <CollapsibleSettingsCard
+          id="backup"
+          title="ডাটা ব্যাকআপ ও এক্সপোর্ট (JSON)"
+          subtitle="হাজিরা খাতা, ফলাফল ও শিক্ষার্থীদের সম্পূর্ণ ম্যানুয়াল ব্যাকআপ"
+          icon={<Database className="w-5 h-5" />}
+          iconClassName="bg-gradient-to-tr from-emerald-600/15 to-teal-500/15 text-emerald-700 dark:text-emerald-400"
+          badge={
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+              অফলাইন সেফ
+            </span>
+          }
+          isOpen={Boolean(openSections["backup"])}
+          onToggle={toggleSection}
+        >
+          <DataBackupCard embedded />
+        </CollapsibleSettingsCard>
+      </div>
+
+      {/* Group 4: Super Admin Controls */}
+      {isSuperAdmin && (
+        <div className="space-y-3">
+          <p className="px-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            সুপার অ্যাডমিন কন্ট্রোল
+          </p>
+
+          {/* Pending Users Section (Super Admin Only) */}
+          <CollapsibleSettingsCard
+            id="pending-users"
+            title="অপেক্ষমান ব্যবহারকারী"
+            subtitle={`অনুমোদন সিস্টেম: ${isApprovalEnabled ? "চালু" : "বন্ধ"} • যেসব ব্যবহারকারী অনুমোদনের অপেক্ষায় আছেন`}
+            icon={<Users className="w-5 h-5" />}
+            iconClassName="bg-gradient-to-tr from-amber-100 to-orange-100 dark:from-amber-950/60 dark:to-orange-950/60 text-amber-600 dark:text-amber-400"
+            badge={
+              pendingUsers.length > 0 ? (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                  {pendingUsers.length} জন অপেক্ষমান
+                </span>
+              ) : (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  ০ জন
+                </span>
+              )
+            }
+            isOpen={Boolean(openSections["pending-users"])}
+            onToggle={toggleSection}
+          >
+            <div className="flex items-center justify-between gap-4 mb-5 p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                নতুন অ্যাকাউন্ট অনুমোদন সিস্টেম
+              </span>
               <button
                 onClick={toggleApproval}
                 disabled={isTogglingApproval}
-                className={`px-6 py-3 rounded-xl font-bold transition-all ${isApprovalEnabled ? "bg-[#0F5C7A]/10 text-[#0F5C7A] hover:bg-[#0F5C7A]/20" : "bg-rose-100 text-rose-700 hover:bg-rose-200"}`}
+                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${isApprovalEnabled ? "bg-[#0F5C7A]/10 text-[#0F5C7A] dark:text-[#38BDF8] hover:bg-[#0F5C7A]/20" : "bg-rose-100 text-rose-700 hover:bg-rose-200"}`}
               >
-                {isTogglingApproval ? "অপেক্ষা করুন..." : isApprovalEnabled ? "অনুমোদন সিস্টেম: চালু" : "অনুমোদন সিস্টেম: বন্ধ"}
+                {isTogglingApproval ? "অপেক্ষা করুন..." : isApprovalEnabled ? "চালু আছে" : "বন্ধ আছে"}
               </button>
             </div>
 
@@ -1343,27 +1595,23 @@ const Settings: React.FC = () => {
             ) : (
               <p className="text-center text-slate-500 py-8">কোনো অপেক্ষমান ব্যবহারকারী নেই।</p>
             )}
-          </div>
-        )}
+          </CollapsibleSettingsCard>
 
-        {/* Support WhatsApp Configuration */}
-        {isSuperAdmin && (
-          <div className="col-span-1 md:col-span-2 card-premium p-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-6">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 bg-emerald-100 rounded-2xl flex items-center justify-center text-[#25D366] shadow-sm shrink-0">
-                  <MessageCircle className="w-8 h-8 fill-[#25D366] text-white" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                    সাপোর্ট হোয়াটসঅ্যাপ নম্বর
-                  </h3>
-                  <p className="text-sm text-slate-500 mt-1">
-                    অ্যাপের যেকোনো স্থান থেকে ব্যবহারকারীরা এই হোয়াটসঅ্যাপ নম্বরে সরাসরি যোগাযোগ করতে পারবেন
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+          {/* Support WhatsApp Configuration */}
+          <CollapsibleSettingsCard
+            id="whatsapp"
+            title="সাপোর্ট হোয়াটসঅ্যাপ নম্বর"
+            subtitle={`বর্তমান নম্বর: ${whatsappNum || "সেট করা নেই"}`}
+            icon={<MessageCircle className="w-5 h-5" />}
+            iconClassName="bg-emerald-100 dark:bg-emerald-950/60 text-[#25D366]"
+            isOpen={Boolean(openSections["whatsapp"])}
+            onToggle={toggleSection}
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                অ্যাপের যেকোনো স্থান থেকে ব্যবহারকারীরা এই হোয়াটসঅ্যাপ নম্বরে সরাসরি যোগাযোগ করতে পারবেন
+              </p>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto shrink-0">
                 <input
                   type="text"
                   value={whatsappNum}
@@ -1386,25 +1634,23 @@ const Settings: React.FC = () => {
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">লাইভ প্রিভিউ (যেভাবে ব্যবহারকারীরা দেখতে পাবেন)</p>
               <WhatsAppSupportButton variant="card" />
             </div>
-          </div>
-        )}
+          </CollapsibleSettingsCard>
 
-        {/* System Overview Section (Super Admin Only) */}
-        {isSuperAdmin && (
-          <div className="col-span-1 md:col-span-2 card-premium p-8">
-            <div className="flex items-center gap-4 mb-8">
-              <div className="w-14 h-14 bg-gradient-to-tr from-orange-50 to-amber-50 rounded-full flex items-center justify-center text-orange-600 shadow-inner border border-white">
-                <List className="w-7 h-7" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-slate-800 tracking-tight">
-                  সিস্টেম ওভারভিউ (সুপার অ্যাডমিন)
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">
-                  সিস্টেমের সকল প্রতিষ্ঠানের তালিকা
-                </p>
-              </div>
-            </div>
+          {/* System Overview Section (Super Admin Only) */}
+          <CollapsibleSettingsCard
+            id="system-overview"
+            title="সিস্টেম ওভারভিউ"
+            subtitle="সিস্টেমের সকল নিবন্ধিত প্রতিষ্ঠানের তালিকা"
+            icon={<List className="w-5 h-5" />}
+            iconClassName="bg-gradient-to-tr from-orange-50 to-amber-50 dark:from-orange-950/60 dark:to-amber-950/60 text-orange-600 dark:text-orange-400"
+            badge={
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
+                {allOrgs.length}টি প্রতিষ্ঠান
+              </span>
+            }
+            isOpen={Boolean(openSections["system-overview"])}
+            onToggle={toggleSection}
+          >
 
             {loadingAllOrgs ? (
               <div className="flex justify-center py-8">
@@ -1471,57 +1717,63 @@ const Settings: React.FC = () => {
             ) : (
               <p className="text-center text-slate-500 py-8">কোনো প্রতিষ্ঠান পাওয়া যায়নি।</p>
             )}
-          </div>
-        )}
-
-        {/* Data Backup & Export Section */}
-        <div className="col-span-1 md:col-span-2">
-          <DataBackupCard />
+          </CollapsibleSettingsCard>
         </div>
+      )}
 
-        {/* Danger Zone */}
-        <div className="col-span-1 md:col-span-2 bg-white p-8 rounded-3xl shadow-sm border border-rose-100/50 relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-rose-400 to-pink-400"></div>
-          <h3 className="text-xl font-bold text-rose-600 mb-6 tracking-tight">
-            ঝুঁকিপূর্ণ এলাকা
-          </h3>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-6 bg-rose-50/50 rounded-2xl border border-rose-100 gap-4">
+      {/* Group 5: Security & Danger Zone */}
+      <div className="space-y-3">
+        <p className="px-1 text-xs font-bold uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80">
+          নিরাপত্তা ও ঝুঁকিপূর্ণ এলাকা
+        </p>
+
+        <CollapsibleSettingsCard
+          id="danger"
+          title="ঝুঁকিপূর্ণ এলাকা"
+          subtitle="সাইন আউট, স্টুডেন্ট আইডি কাউন্টার রিসেট এবং অ্যাকাউন্ট মুছে ফেলা"
+          icon={<Trash2 className="w-5 h-5" />}
+          iconClassName="bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400"
+          isOpen={Boolean(openSections["danger"])}
+          onToggle={toggleSection}
+          danger
+        >
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-5 bg-rose-50/50 dark:bg-rose-950/20 rounded-2xl border border-rose-100 dark:border-rose-900/40 gap-4">
             <div>
-              <h4 className="font-semibold text-rose-900 text-lg">সাইন আউট</h4>
-              <p className="text-sm text-rose-700/80 mt-1">
+              <h4 className="font-semibold text-rose-900 dark:text-rose-200 text-base sm:text-lg">সাইন আউট</h4>
+              <p className="text-sm text-rose-700/80 dark:text-rose-300/70 mt-1">
                 এই ডিভাইস থেকে আপনার অ্যাকাউন্ট থেকে সাইন আউট করুন
               </p>
             </div>
             <button
               onClick={logout}
-              className="flex items-center px-6 py-3 bg-white border border-rose-200 text-rose-600 rounded-xl hover:bg-rose-50 hover:text-rose-700 transition-all shadow-sm hover:shadow-md font-medium w-full sm:w-auto justify-center"
+              className="flex items-center px-6 py-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 transition-all shadow-sm hover:shadow-md font-medium w-full sm:w-auto justify-center cursor-pointer"
             >
               <LogOut className="w-4 h-4 mr-2" />
               সাইন আউট
             </button>
           </div>
           
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-6 bg-rose-50/50 rounded-2xl border border-rose-100 gap-4 mt-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-5 bg-rose-50/50 dark:bg-rose-950/20 rounded-2xl border border-rose-100 dark:border-rose-900/40 gap-4 mt-4">
             <div>
-              <h4 className="font-semibold text-rose-900 text-lg">স্টুডেন্ট আইডি রিসেট</h4>
-              <p className="text-sm text-rose-700/80 mt-1">
+              <h4 className="font-semibold text-rose-900 dark:text-rose-200 text-base sm:text-lg">স্টুডেন্ট আইডি রিসেট</h4>
+              <p className="text-sm text-rose-700/80 dark:text-rose-300/70 mt-1">
                 সাবধান! এটি স্টুডেন্ট আইডি কাউন্টার ০ থেকে শুরু করবে। শুধুমাত্র সমস্ত ছাত্র মুছে ফেলার পর এটি ব্যবহার করুন।
               </p>
             </div>
             <button
               onClick={handleResetIdCounter}
               disabled={isResettingId || role !== "admin"}
-              className="flex items-center px-6 py-3 bg-white border border-rose-200 text-rose-600 rounded-xl hover:bg-rose-50 hover:text-rose-700 transition-all shadow-sm hover:shadow-md font-medium w-full sm:w-auto justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center px-6 py-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 transition-all shadow-sm hover:shadow-md font-medium w-full sm:w-auto justify-center disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <Trash2 className="w-4 h-4 mr-2" />
               {isResettingId ? "রিসেট হচ্ছে..." : "আইডি রিসেট করুন"}
             </button>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-6 bg-rose-50/50 rounded-2xl border border-rose-100 gap-4 mt-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-5 bg-rose-50/50 dark:bg-rose-950/20 rounded-2xl border border-rose-100 dark:border-rose-900/40 gap-4 mt-4">
             <div>
-              <h4 className="font-semibold text-rose-900 text-lg">অ্যাকাউন্ট মুছে ফেলুন</h4>
-              <p className="text-sm text-rose-700/80 mt-1">
+              <h4 className="font-semibold text-rose-900 dark:text-rose-200 text-base sm:text-lg">অ্যাকাউন্ট মুছে ফেলুন</h4>
+              <p className="text-sm text-rose-700/80 dark:text-rose-300/70 mt-1">
                 সাবধান! আপনার অ্যাকাউন্ট এবং সমস্ত তথ্য চিরতরে মুছে ফেলা হবে।
               </p>
             </div>
@@ -1553,7 +1805,7 @@ const Settings: React.FC = () => {
               </button>
             )}
           </div>
-        </div>
+        </CollapsibleSettingsCard>
       </div>
     </div>
   );
