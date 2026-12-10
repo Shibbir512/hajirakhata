@@ -16,7 +16,11 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import { useCertificates } from "../../hooks/useCertificates";
 import { CertificateRecord, CertificateType } from "../../types";
-import { CERTIFICATE_TYPE_META } from "../../utils/certificateTemplates";
+import {
+  CERTIFICATE_LANGUAGE_OPTIONS,
+  CERTIFICATE_TYPE_META,
+  getCertificateLanguageLabel,
+} from "../../utils/certificateTemplates";
 import { toBengaliDate, toBengaliNumber } from "../../utils/dateFormatter";
 import { CertificatePreviewModal } from "../../components/certificates/CertificatePreviewModal";
 import { PadSettingsModal } from "../../components/certificates/PadSettingsModal";
@@ -80,7 +84,7 @@ const CertificatesDashboard: React.FC = () => {
                 সনদপত্র ব্যবস্থাপনা
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                শিক্ষার্থীদের প্রশংসা পত্র, প্রত্যয়ন পত্র, ছাড়পত্র ও কৃতিত্ব পত্র তৈরি ও আর্কাইভ
+                শিক্ষার্থীদের প্রশংসা পত্র, প্রত্যয়ন পত্র, ছাড়পত্র ও কৃতিত্ব পত্র — বাংলা, ইংরেজি ও আরবি ভাষায়
               </p>
             </div>
           </div>
@@ -178,12 +182,12 @@ const CertificatesDashboard: React.FC = () => {
                           {meta.titleBn}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {meta.titleEn} · কোড: {meta.prefix}
+                          {meta.titleEn} · {meta.titleAr}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                      {toBengaliNumber(stats[type])} টি ইস্যুকৃত
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                      {toBengaliNumber(stats[type])} টি
                     </span>
                   </div>
 
@@ -192,21 +196,31 @@ const CertificatesDashboard: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800/80">
                   <Link
                     to={`/certificates/history?type=${type}`}
-                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[#0F5C7A] dark:hover:text-teal-300 transition-colors"
+                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[#0F5C7A] dark:hover:text-teal-300 transition-colors whitespace-nowrap"
                   >
-                    পূর্বের তালিকা দেখুন
+                    পূর্বের তালিকা
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/certificates/create/${type}`)}
-                    className="px-4 py-2 rounded-xl text-sm font-bold bg-[#0F5C7A]/10 dark:bg-teal-500/15 text-[#0F5C7A] dark:text-teal-300 hover:bg-[#0F5C7A] hover:text-white dark:hover:bg-teal-600 dark:hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <span>তৈরি করুন</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {CERTIFICATE_LANGUAGE_OPTIONS.map((langOpt) => (
+                      <button
+                        key={langOpt.id}
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/certificates/create/${type}${
+                              langOpt.id !== "bn" ? `?lang=${langOpt.id}` : ""
+                            }`
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F5C7A]/10 dark:bg-teal-500/15 text-[#0F5C7A] dark:text-teal-300 hover:bg-[#0F5C7A] hover:text-white dark:hover:bg-teal-600 dark:hover:text-white transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        {langOpt.nativeLabel}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             );
@@ -291,7 +305,7 @@ const CertificatesDashboard: React.FC = () => {
                         {cert.studentName}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {meta.titleBn} · {cert.className} (রোল: {toBengaliNumber(cert.roll)}) · স্মারক: {cert.memoNumber} · {toBengaliDate(cert.issueDate)}
+                        {meta.titleBn} · {getCertificateLanguageLabel(cert.language)} · {cert.className} (রোল: {toBengaliNumber(cert.roll)}) · স্মারক: {cert.memoNumber} · {toBengaliDate(cert.issueDate)}
                       </p>
                     </div>
                   </div>

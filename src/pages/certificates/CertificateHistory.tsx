@@ -18,8 +18,16 @@ import clsx from "clsx";
 import { useAuth } from "../../hooks/useAuth";
 import { useClasses } from "../../hooks/useClasses";
 import { useCertificates } from "../../hooks/useCertificates";
-import { CertificateRecord, CertificateType } from "../../types";
-import { CERTIFICATE_TYPE_META } from "../../utils/certificateTemplates";
+import {
+  CertificateLanguage,
+  CertificateRecord,
+  CertificateType,
+} from "../../types";
+import {
+  CERTIFICATE_LANGUAGE_OPTIONS,
+  CERTIFICATE_TYPE_META,
+  getCertificateLanguageLabel,
+} from "../../utils/certificateTemplates";
 import {
   toBengaliDate,
   toBengaliNumber,
@@ -50,6 +58,7 @@ const CertificateHistory: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>(initialType);
+  const [languageFilter, setLanguageFilter] = useState<"" | CertificateLanguage>("");
   const [classFilter, setClassFilter] = useState<string>("");
   const [previewCert, setPreviewCert] = useState<CertificateRecord | null>(null);
   const [certToDelete, setCertToDelete] = useState<CertificateRecord | null>(
@@ -62,6 +71,7 @@ const CertificateHistory: React.FC = () => {
 
     return certificates.filter((cert) => {
       if (typeFilter && cert.certificateType !== typeFilter) return false;
+      if (languageFilter && (cert.language || "bn") !== languageFilter) return false;
       if (classFilter && cert.classId !== classFilter) return false;
       if (!qLower) return true;
 
@@ -75,7 +85,7 @@ const CertificateHistory: React.FC = () => {
 
       return matchName || matchMemo || matchRoll || matchUid;
     });
-  }, [certificates, typeFilter, classFilter, searchQuery]);
+  }, [certificates, typeFilter, languageFilter, classFilter, searchQuery]);
 
   const filterTabs: { id: string; label: string }[] = [
     { id: "", label: "সকল" },
@@ -119,23 +129,55 @@ const CertificateHistory: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-white dark:bg-[#111C2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
-        {/* Segmented Type Filter */}
-        <div className="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800/70 p-1.5 rounded-xl">
-          {filterTabs.map((tab) => (
+        {/* Segmented Type & Language Filters */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800/70 p-1.5 rounded-xl">
+            {filterTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setTypeFilter(tab.id)}
+                className={clsx(
+                  "px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap",
+                  typeFilter === tab.id
+                    ? "bg-white dark:bg-[#111C2E] text-[#0F5C7A] dark:text-teal-300 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800/70 p-1.5 rounded-xl shrink-0">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setTypeFilter(tab.id)}
+              onClick={() => setLanguageFilter("")}
               className={clsx(
-                "px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap",
-                typeFilter === tab.id
+                "px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
+                languageFilter === ""
                   ? "bg-white dark:bg-[#111C2E] text-[#0F5C7A] dark:text-teal-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               )}
             >
-              {tab.label}
+              সকল ভাষা
             </button>
-          ))}
+            {CERTIFICATE_LANGUAGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setLanguageFilter(opt.id)}
+                className={clsx(
+                  "px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
+                  languageFilter === opt.id
+                    ? "bg-white dark:bg-[#111C2E] text-emerald-700 dark:text-emerald-300 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                )}
+              >
+                {opt.nativeLabel}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Search + Class Filter */}
@@ -242,6 +284,9 @@ const CertificateHistory: React.FC = () => {
                           >
                             {cert.customTitle || meta.titleBn}
                           </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {" "}· {getCertificateLanguageLabel(cert.language)}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">
                           {toBengaliDate(cert.issueDate)}
@@ -311,8 +356,9 @@ const CertificateHistory: React.FC = () => {
                             {cert.studentName}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            {cert.customTitle || meta.titleBn} · {cert.className} (রোল{" "}
-                            {toBengaliNumber(cert.roll)})
+                            {cert.customTitle || meta.titleBn} ·{" "}
+                            {getCertificateLanguageLabel(cert.language)} ·{" "}
+                            {cert.className} (রোল {toBengaliNumber(cert.roll)})
                           </p>
                         </div>
                       </div>

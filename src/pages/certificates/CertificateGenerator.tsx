@@ -18,6 +18,7 @@ import {
   ChevronDown,
   ChevronUp,
   History,
+  Languages,
 } from "lucide-react";
 import DatePicker from "react-datepicker";
 import { exportBlobFile } from "../../utils/nativeFileExport";
@@ -29,16 +30,23 @@ import { useStudents } from "../../hooks/useStudents";
 import { useAcademicYears } from "../../hooks/useAcademicYears";
 import { useCertificates } from "../../hooks/useCertificates";
 import {
+  CertificateLanguage,
   CertificatePadSettings,
   CertificateTemplateStyle,
   CertificateType,
 } from "../../types";
 import {
+  CERTIFICATE_LANGUAGE_OPTIONS,
   CERTIFICATE_TYPE_META,
+  CERTIFICATE_UI_LABELS,
   TEMPLATE_STYLE_OPTIONS,
+  VALID_CERTIFICATE_LANGUAGES,
   buildCertificateBody,
   generateNextMemoNumber,
+  getCertificateLanguageLabel,
+  getCertificateTitle,
   getTodayDDMMYYYY,
+  resolveLocalizedPad,
 } from "../../utils/certificateTemplates";
 import {
   formatAcademicYear,
@@ -79,6 +87,7 @@ const CertificateGenerator: React.FC = () => {
   const editId = searchParams.get("editId");
   const paramStudentId = searchParams.get("studentId");
   const paramClassId = searchParams.get("classId");
+  const paramLang = searchParams.get("lang");
 
   const { user, orgId, orgName, role } = useAuth();
   const { classes } = useClasses(orgId, user, role);
@@ -95,8 +104,15 @@ const CertificateGenerator: React.FC = () => {
     ? (routeType as CertificateType)
     : "testimonial";
 
+  const initialLanguage: CertificateLanguage =
+    paramLang &&
+    VALID_CERTIFICATE_LANGUAGES.includes(paramLang as CertificateLanguage)
+      ? (paramLang as CertificateLanguage)
+      : "bn";
+
   const [certificateType, setCertificateType] =
     useState<CertificateType>(initialType);
+  const [language, setLanguage] = useState<CertificateLanguage>(initialLanguage);
   const [templateStyle, setTemplateStyle] =
     useState<CertificateTemplateStyle>("classic");
   const [selectedClassId, setSelectedClassId] = useState<string>("");
@@ -146,7 +162,11 @@ const CertificateGenerator: React.FC = () => {
     if (Object.keys(padSettings).length > 0 && !loadedEditId) {
       setLocalPad((prev) => ({
         orgNameBn: prev.orgNameBn ?? padSettings.orgNameBn ?? orgName ?? "",
+        orgNameEn: prev.orgNameEn ?? padSettings.orgNameEn ?? "",
+        orgNameAr: prev.orgNameAr ?? padSettings.orgNameAr ?? "",
         address: prev.address ?? padSettings.address ?? "",
+        addressEn: prev.addressEn ?? padSettings.addressEn ?? "",
+        addressAr: prev.addressAr ?? padSettings.addressAr ?? "",
         phone: prev.phone ?? padSettings.phone ?? "",
         email: prev.email ?? padSettings.email ?? "",
         established: prev.established ?? padSettings.established ?? "",
@@ -156,7 +176,15 @@ const CertificateGenerator: React.FC = () => {
           prev.principalTitle ??
           padSettings.principalTitle ??
           "মুহতামিম / অধ্যক্ষ",
+        principalTitleEn:
+          prev.principalTitleEn ?? padSettings.principalTitleEn ?? "",
+        principalTitleAr:
+          prev.principalTitleAr ?? padSettings.principalTitleAr ?? "",
         principalName: prev.principalName ?? padSettings.principalName ?? "",
+        principalNameEn:
+          prev.principalNameEn ?? padSettings.principalNameEn ?? "",
+        principalNameAr:
+          prev.principalNameAr ?? padSettings.principalNameAr ?? "",
         showBismillah: prev.showBismillah ?? padSettings.showBismillah ?? true,
         showWatermark: prev.showWatermark ?? padSettings.showWatermark ?? true,
         showQrCode: prev.showQrCode ?? padSettings.showQrCode ?? true,
@@ -183,23 +211,25 @@ const CertificateGenerator: React.FC = () => {
   }, [certificateType, certificates, editId, savedRecordId]);
 
   // Populate defaults for purpose/achievement/character when switching type on new certificate
+  const lastDefaultedTypeRef = useRef<CertificateType | null>(null);
   useEffect(() => {
-    if (!editId) {
+    if (!editId && lastDefaultedTypeRef.current !== certificateType) {
+      lastDefaultedTypeRef.current = certificateType;
       const meta = CERTIFICATE_TYPE_META[certificateType];
-      setCharacterRemarks(meta.defaultCharacter);
+      setCharacterRemarks(meta.defaultCharacterByLang[language]);
       if (certificateType === "bonafide" || certificateType === "transfer") {
-        setPurposeOrReason(meta.defaultPurpose);
+        setPurposeOrReason(meta.defaultPurposeByLang[language]);
       } else {
         setPurposeOrReason("");
       }
       if (certificateType === "merit") {
-        setAchievementDetails(meta.defaultAchievement);
+        setAchievementDetails(meta.defaultAchievementByLang[language]);
       } else {
         setAchievementDetails("");
       }
       setIsBodyManuallyEdited(false);
     }
-  }, [certificateType, editId]);
+  }, [certificateType, language, editId]);
 
   // Load existing certificate for edit/reprint
   useEffect(() => {
@@ -209,6 +239,7 @@ const CertificateGenerator: React.FC = () => {
         setLoadedEditId(editId);
         setSavedRecordId(target.id);
         setCertificateType(target.certificateType);
+        setLanguage(target.language || "bn");
         setTemplateStyle(target.templateStyle || "classic");
         setSelectedClassId(target.classId || "");
         setSelectedStudentId(target.studentId || "");
@@ -287,25 +318,31 @@ const CertificateGenerator: React.FC = () => {
   // Live rebuild certificate body if not manually edited
   useEffect(() => {
     if (isBodyManuallyEdited) return;
-    const generated = buildCertificateBody(certificateType, {
-      orgName: localPad.orgNameBn || orgName || "",
-      studentName,
-      fatherName,
-      motherName,
-      address,
-      className: classNameText,
-      roll,
-      studentUid,
-      academicYear: academicYearText,
-      purposeOrReason,
-      achievementDetails,
-      characterRemarks,
-    });
+    const resolvedPad = resolveLocalizedPad(localPad, orgName || "", language);
+    const generated = buildCertificateBody(
+      certificateType,
+      {
+        orgName: resolvedPad.orgName,
+        studentName,
+        fatherName,
+        motherName,
+        address,
+        className: classNameText,
+        roll,
+        studentUid,
+        academicYear: academicYearText,
+        purposeOrReason,
+        achievementDetails,
+        characterRemarks,
+      },
+      language
+    );
     setCustomBody(generated);
   }, [
     isBodyManuallyEdited,
     certificateType,
-    localPad.orgNameBn,
+    language,
+    localPad,
     orgName,
     studentName,
     fatherName,
@@ -340,6 +377,37 @@ const CertificateGenerator: React.FC = () => {
     return () => ro.disconnect();
   }, [mobileTab]);
 
+  const handleLanguageChange = (newLang: CertificateLanguage) => {
+    if (newLang === language) return;
+    const meta = CERTIFICATE_TYPE_META[certificateType];
+
+    // Update default remarks/purpose/achievement to the new language when untouched or empty
+    const allDefaultChars = Object.values(meta.defaultCharacterByLang);
+    if (!characterRemarks.trim() || allDefaultChars.includes(characterRemarks.trim())) {
+      setCharacterRemarks(meta.defaultCharacterByLang[newLang]);
+    }
+    if (certificateType === "bonafide" || certificateType === "transfer") {
+      const allDefaultPurposes = Object.values(meta.defaultPurposeByLang);
+      if (!purposeOrReason.trim() || allDefaultPurposes.includes(purposeOrReason.trim())) {
+        setPurposeOrReason(meta.defaultPurposeByLang[newLang]);
+      }
+    }
+    if (certificateType === "merit") {
+      const allDefaultAchieves = Object.values(meta.defaultAchievementByLang);
+      if (!achievementDetails.trim() || allDefaultAchieves.includes(achievementDetails.trim())) {
+        setAchievementDetails(meta.defaultAchievementByLang[newLang]);
+      }
+    }
+
+    const builtInTitles = [meta.titleBn, meta.titleEn, meta.titleAr];
+    if (customTitle.trim() && builtInTitles.includes(customTitle.trim())) {
+      setCustomTitle("");
+    }
+
+    setLanguage(newLang);
+    setIsBodyManuallyEdited(false);
+  };
+
   const handleResetTemplateBody = () => {
     setIsBodyManuallyEdited(false);
     toast.success("টেমপ্লেটের মূল বয়ানে ফিরিয়ে আনা হয়েছে।");
@@ -372,6 +440,7 @@ const CertificateGenerator: React.FC = () => {
       const result = await issueCertificate({
         ...(savedRecordId ? { id: savedRecordId, createdAt: existingCreated } : {}),
         certificateType,
+        language,
         memoNumber: memoNumber.trim(),
         studentId: selectedStudentId || "manual",
         studentUid: studentUid.trim() || undefined,
@@ -427,9 +496,13 @@ const CertificateGenerator: React.FC = () => {
       const meta = CERTIFICATE_TYPE_META[certificateType];
       const safeName = (studentName || "certificate").replace(/\s+/g, "_");
       const safeMemo = (memoNumber || "doc").replace(/[\/\\]/g, "-");
-      await exportBlobFile(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`, {
-        title: `${meta.prefix}-${safeName}`,
-      });
+      await exportBlobFile(
+        blob,
+        `${meta.prefix}-${language}-${safeName}-${safeMemo}.pdf`,
+        {
+          title: `${meta.prefix}-${safeName}`,
+        }
+      );
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("Certificate PDF Export Error:", error);
@@ -442,9 +515,34 @@ const CertificateGenerator: React.FC = () => {
   };
 
   const currentMeta = CERTIFICATE_TYPE_META[certificateType];
+  const isArabic = language === "ar";
+  const isEnglish = language === "en";
+  const inputDir: "rtl" | "ltr" = isArabic ? "rtl" : "ltr";
+
+  const activePadOrgName = isEnglish
+    ? localPad.orgNameEn || ""
+    : isArabic
+    ? localPad.orgNameAr || ""
+    : localPad.orgNameBn || "";
+  const activePadAddress = isEnglish
+    ? localPad.addressEn || ""
+    : isArabic
+    ? localPad.addressAr || ""
+    : localPad.address || "";
+  const activePadPrincipalTitle = isEnglish
+    ? localPad.principalTitleEn || ""
+    : isArabic
+    ? localPad.principalTitleAr || ""
+    : localPad.principalTitle || "";
+  const activePadPrincipalName = isEnglish
+    ? localPad.principalNameEn || ""
+    : isArabic
+    ? localPad.principalNameAr || ""
+    : localPad.principalName || "";
 
   const frameProps = {
     certificateType,
+    language,
     templateStyle,
     memoNumber,
     issueDate,
@@ -539,32 +637,67 @@ const CertificateGenerator: React.FC = () => {
         </div>
       </div>
 
-      {/* Certificate Type Segmented Bar */}
-      <div className="bg-white dark:bg-[#111C2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 print:hidden">
-        {VALID_TYPES.map((tKey) => {
-          const meta = CERTIFICATE_TYPE_META[tKey];
-          const active = certificateType === tKey;
-          return (
-            <button
-              key={tKey}
-              type="button"
-              onClick={() => {
-                setCertificateType(tKey);
-                if (!editId && !savedRecordId) {
-                  navigate(`/certificates/create/${tKey}`, { replace: true });
-                }
-              }}
-              className={clsx(
-                "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap truncate",
-                active
-                  ? "bg-[#0F5C7A] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70"
-              )}
-            >
-              {meta.titleBn}
-            </button>
-          );
-        })}
+      {/* Certificate Type & Language Segmented Bars */}
+      <div className="flex flex-col xl:flex-row gap-3 print:hidden">
+        <div className="flex-1 bg-white dark:bg-[#111C2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {VALID_TYPES.map((tKey) => {
+            const meta = CERTIFICATE_TYPE_META[tKey];
+            const active = certificateType === tKey;
+            return (
+              <button
+                key={tKey}
+                type="button"
+                onClick={() => {
+                  setCertificateType(tKey);
+                  if (!editId && !savedRecordId) {
+                    navigate(
+                      `/certificates/create/${tKey}${
+                        language !== "bn" ? `?lang=${language}` : ""
+                      }`,
+                      { replace: true }
+                    );
+                  }
+                }}
+                className={clsx(
+                  "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap truncate",
+                  active
+                    ? "bg-[#0F5C7A] text-white shadow-sm"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                )}
+              >
+                {meta.titleBn}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Language Selector Bar */}
+        <div className="bg-white dark:bg-[#111C2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-1.5 flex items-center gap-1.5 shrink-0">
+          <span className="hidden sm:inline-flex items-center gap-1.5 pl-2.5 pr-1 text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            <Languages className="w-4 h-4 text-[#0F5C7A] dark:text-teal-400" />
+            <span>ভাষা:</span>
+          </span>
+          <div className="grid grid-cols-3 gap-1 flex-1 sm:flex-none">
+            {CERTIFICATE_LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleLanguageChange(opt.id)}
+                  className={clsx(
+                    "py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap",
+                    active
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                  )}
+                >
+                  {opt.nativeLabel}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Mobile Tab Switcher (Form vs Live Preview) */}
@@ -661,6 +794,14 @@ const CertificateGenerator: React.FC = () => {
               </div>
             </div>
 
+            {language !== "bn" && (
+              <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {language === "en"
+                  ? "ইংরেজি সনদের জন্য নিচের শিক্ষার্থীর নাম, পিতার নাম ও শ্রেণি প্রয়োজনে ইংরেজিতে পরিবর্তন করে নিতে পারেন।"
+                  : "আরবি সনদের জন্য নিচের শিক্ষার্থীর নাম, পিতার নাম ও শ্রেণি প্রয়োজনে আরবিতে লিখে নিতে পারেন।"}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -668,9 +809,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="শিক্ষার্থীর পূর্ণ নাম"
+                  placeholder={
+                    isEnglish
+                      ? "Student Full Name"
+                      : isArabic
+                      ? "الاسم الكامل للطالب"
+                      : "শিক্ষার্থীর পূর্ণ নাম"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -681,9 +829,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={fatherName}
                   onChange={(e) => setFatherName(e.target.value)}
-                  placeholder="পিতার নাম"
+                  placeholder={
+                    isEnglish
+                      ? "Father's Name"
+                      : isArabic
+                      ? "اسم الأب"
+                      : "পিতার নাম"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -694,9 +849,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={motherName}
                   onChange={(e) => setMotherName(e.target.value)}
-                  placeholder="মাতার নাম"
+                  placeholder={
+                    isEnglish
+                      ? "Mother's Name"
+                      : isArabic
+                      ? "اسم الأم"
+                      : "মাতার নাম"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -707,9 +869,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={classNameText}
                   onChange={(e) => setClassNameText(e.target.value)}
-                  placeholder="যেমন: মিজান / ৫ম শ্রেণি"
+                  placeholder={
+                    isEnglish
+                      ? "e.g., Mizan / Class 5"
+                      : isArabic
+                      ? "مثال: الصف الخامس / الميزان"
+                      : "যেমন: মিজান / ৫ম শ্রেণি"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -746,9 +915,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={academicYearText}
                   onChange={(e) => setAcademicYearText(e.target.value)}
-                  placeholder="যেমন: ১৪৪৭ হি. ২০২৬ ইং"
+                  placeholder={
+                    isEnglish
+                      ? "e.g., 2026 / 1447 AH"
+                      : isArabic
+                      ? "مثال: ١٤٤٧ هـ / ٢٠٢٦ م"
+                      : "যেমন: ১৪৪৭ হি. ২০২৬ ইং"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -759,9 +935,16 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="গ্রাম, ডাকঘর, উপজেলা, জেলা"
+                  placeholder={
+                    isEnglish
+                      ? "Village, Post Office, Upazila, District"
+                      : isArabic
+                      ? "القرية، مكتب البريد، المديرية، المحافظة"
+                      : "গ্রাম, ডাকঘর, উপজেলা, জেলা"
+                  }
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -812,9 +995,10 @@ const CertificateGenerator: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    dir={inputDir}
                     value={purposeOrReason}
                     onChange={(e) => setPurposeOrReason(e.target.value)}
-                    placeholder="কারণ বা উদ্দেশ্য লিখুন..."
+                    placeholder={currentMeta.defaultPurposeByLang[language]}
                     className="input-premium !h-[42px] text-sm"
                   />
                 </div>
@@ -827,9 +1011,10 @@ const CertificateGenerator: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    dir={inputDir}
                     value={achievementDetails}
                     onChange={(e) => setAchievementDetails(e.target.value)}
-                    placeholder="যেমন: হিফজুল কুরআন সমাপনী / বার্ষিক পরীক্ষায় ১ম স্থান"
+                    placeholder={currentMeta.defaultAchievementByLang[language]}
                     className="input-premium !h-[42px] text-sm"
                   />
                 </div>
@@ -841,9 +1026,10 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={characterRemarks}
                   onChange={(e) => setCharacterRemarks(e.target.value)}
-                  placeholder="যেমন: উত্তম ও প্রশংসনীয়"
+                  placeholder={currentMeta.defaultCharacterByLang[language]}
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -854,9 +1040,10 @@ const CertificateGenerator: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir={inputDir}
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder={currentMeta.titleBn}
+                  placeholder={getCertificateTitle(certificateType, language)}
                   className="input-premium !h-[42px] text-sm"
                 />
               </div>
@@ -865,7 +1052,7 @@ const CertificateGenerator: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  সনদপত্রের মূল বয়ান (সম্পাদনাযোগ্য)
+                  সনদপত্রের মূল বয়ান ({getCertificateLanguageLabel(language)} · সম্পাদনাযোগ্য)
                 </label>
                 {isBodyManuallyEdited && (
                   <button
@@ -880,6 +1067,8 @@ const CertificateGenerator: React.FC = () => {
               </div>
               <textarea
                 rows={7}
+                dir={inputDir}
+                lang={language}
                 value={customBody}
                 onChange={(e) => {
                   setIsBodyManuallyEdited(true);
@@ -971,52 +1160,88 @@ const CertificateGenerator: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    প্রতিষ্ঠানের নাম
+                    প্রতিষ্ঠানের নাম ({getCertificateLanguageLabel(language)})
                   </label>
                   <input
                     type="text"
-                    value={localPad.orgNameBn || ""}
+                    dir={inputDir}
+                    value={activePadOrgName}
+                    placeholder={localPad.orgNameBn || orgName || ""}
                     onChange={(e) =>
-                      setLocalPad({ ...localPad, orgNameBn: e.target.value })
+                      setLocalPad({
+                        ...localPad,
+                        ...(isEnglish
+                          ? { orgNameEn: e.target.value }
+                          : isArabic
+                          ? { orgNameAr: e.target.value }
+                          : { orgNameBn: e.target.value }),
+                      })
                     }
                     className="input-premium !h-[40px] text-sm"
                   />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    প্রতিষ্ঠানের ঠিকানা
+                    প্রতিষ্ঠানের ঠিকানা ({getCertificateLanguageLabel(language)})
                   </label>
                   <input
                     type="text"
-                    value={localPad.address || ""}
+                    dir={inputDir}
+                    value={activePadAddress}
+                    placeholder={localPad.address || ""}
                     onChange={(e) =>
-                      setLocalPad({ ...localPad, address: e.target.value })
+                      setLocalPad({
+                        ...localPad,
+                        ...(isEnglish
+                          ? { addressEn: e.target.value }
+                          : isArabic
+                          ? { addressAr: e.target.value }
+                          : { address: e.target.value }),
+                      })
                     }
                     className="input-premium !h-[40px] text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    প্রধানের পদবি
+                    প্রধানের পদবি ({getCertificateLanguageLabel(language)})
                   </label>
                   <input
                     type="text"
-                    value={localPad.principalTitle || ""}
+                    dir={inputDir}
+                    value={activePadPrincipalTitle}
+                    placeholder={CERTIFICATE_UI_LABELS[language].defaultPrincipalTitle}
                     onChange={(e) =>
-                      setLocalPad({ ...localPad, principalTitle: e.target.value })
+                      setLocalPad({
+                        ...localPad,
+                        ...(isEnglish
+                          ? { principalTitleEn: e.target.value }
+                          : isArabic
+                          ? { principalTitleAr: e.target.value }
+                          : { principalTitle: e.target.value }),
+                      })
                     }
                     className="input-premium !h-[40px] text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    প্রধানের নাম
+                    প্রধানের নাম ({getCertificateLanguageLabel(language)})
                   </label>
                   <input
                     type="text"
-                    value={localPad.principalName || ""}
+                    dir={inputDir}
+                    value={activePadPrincipalName}
+                    placeholder={localPad.principalName || ""}
                     onChange={(e) =>
-                      setLocalPad({ ...localPad, principalName: e.target.value })
+                      setLocalPad({
+                        ...localPad,
+                        ...(isEnglish
+                          ? { principalNameEn: e.target.value }
+                          : isArabic
+                          ? { principalNameAr: e.target.value }
+                          : { principalName: e.target.value }),
+                      })
                     }
                     className="input-premium !h-[40px] text-sm"
                   />

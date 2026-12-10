@@ -5,7 +5,11 @@ import { X, Printer, Download, Loader2, Edit3 } from "lucide-react";
 import { CertificateRecord } from "../../types";
 import { CertificateFrame } from "./CertificateFrame";
 import { generateCertificatePdfBlob } from "../../utils/certificatePdf";
-import { CERTIFICATE_TYPE_META } from "../../utils/certificateTemplates";
+import {
+  CERTIFICATE_TYPE_META,
+  getCertificateLanguageLabel,
+  getCertificateTitle,
+} from "../../utils/certificateTemplates";
 import { exportBlobFile } from "../../utils/nativeFileExport";
 import toast from "react-hot-toast";
 
@@ -44,6 +48,7 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
   if (!certificate || typeof document === "undefined") return null;
 
   const meta = CERTIFICATE_TYPE_META[certificate.certificateType];
+  const certLang = certificate.language || "bn";
 
   const handlePrint = () => {
     if (Capacitor.isNativePlatform()) {
@@ -60,9 +65,13 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
       const blob = await generateCertificatePdfBlob("certificate-modal-pdf-source");
       const safeName = (certificate.studentName || "certificate").replace(/\s+/g, "_");
       const safeMemo = (certificate.memoNumber || certificate.id).replace(/[\/\\]/g, "-");
-      await exportBlobFile(blob, `${meta.prefix}-${safeName}-${safeMemo}.pdf`, {
-        title: `${meta.prefix}-${safeName}`,
-      });
+      await exportBlobFile(
+        blob,
+        `${meta.prefix}-${certLang}-${safeName}-${safeMemo}.pdf`,
+        {
+          title: `${meta.prefix}-${safeName}`,
+        }
+      );
       toast.success("PDF ডাউনলোড সফল হয়েছে!", { id: toastId });
     } catch (error) {
       console.error("Certificate PDF Error:", error);
@@ -76,6 +85,7 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
 
   const frameProps = {
     certificateType: certificate.certificateType,
+    language: certLang,
     templateStyle: certificate.templateStyle || "classic",
     memoNumber: certificate.memoNumber,
     issueDate: certificate.issueDate,
@@ -100,10 +110,13 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
       <div className="bg-white dark:bg-[#111C2E] border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0 print:hidden">
         <div className="min-w-0">
           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-base sm:text-lg truncate">
-            {certificate.customTitle || meta.titleBn} · {certificate.studentName}
+            {certificate.customTitle ||
+              getCertificateTitle(certificate.certificateType, certLang)}{" "}
+            · {certificate.studentName}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            স্মারক নং: {certificate.memoNumber} · {certificate.className}
+            স্মারক নং: {certificate.memoNumber} · {certificate.className} ·{" "}
+            {getCertificateLanguageLabel(certLang)}
           </p>
         </div>
 

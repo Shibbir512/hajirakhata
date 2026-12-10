@@ -1,15 +1,23 @@
 import React from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  CertificateLanguage,
   CertificatePadSettings,
   CertificateTemplateStyle,
   CertificateType,
 } from "../../types";
-import { CERTIFICATE_TYPE_META } from "../../utils/certificateTemplates";
-import { toBengaliDate, toBengaliNumber } from "../../utils/dateFormatter";
+import {
+  CERTIFICATE_TYPE_META,
+  CERTIFICATE_UI_LABELS,
+  formatCertificateDate,
+  formatCertificateNumber,
+  getCertificateTitle,
+  resolveLocalizedPad,
+} from "../../utils/certificateTemplates";
 
 export interface CertificateFrameProps {
   certificateType: CertificateType;
+  language?: CertificateLanguage;
   templateStyle: CertificateTemplateStyle;
   memoNumber: string;
   issueDate: string;
@@ -60,6 +68,7 @@ const CornerOrnament: React.FC<{
 
 export const CertificateFrame: React.FC<CertificateFrameProps> = ({
   certificateType,
+  language = "bn",
   templateStyle,
   memoNumber,
   issueDate,
@@ -78,9 +87,25 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
   issuedByName,
 }) => {
   const meta = CERTIFICATE_TYPE_META[certificateType];
-  const displayOrgName = padSettings.orgNameBn?.trim() || orgName || "প্রতিষ্ঠানের নাম";
-  const displayTitle = customTitle?.trim() || meta.titleBn;
-  const displayDate = issueDate ? toBengaliDate(issueDate) : "";
+  const labels = CERTIFICATE_UI_LABELS[language];
+  const localizedPad = resolveLocalizedPad(padSettings, orgName, language);
+
+  const isAr = language === "ar";
+  const isEn = language === "en";
+  const dir: "rtl" | "ltr" = isAr ? "rtl" : "ltr";
+
+  const displayOrgName = localizedPad.orgName;
+  const displayAddress = localizedPad.address;
+  const displayPrincipalTitle = localizedPad.principalTitle;
+  const displayPrincipalName = localizedPad.principalName;
+  const displayTitle =
+    customTitle?.trim() || getCertificateTitle(certificateType, language);
+  const displayDate = issueDate ? formatCertificateDate(issueDate, language) : "";
+  const displayAcademicYear = academicYear
+    ? isAr
+      ? formatCertificateNumber(academicYear, "ar")
+      : academicYear
+    : "—";
 
   const isClassic = templateStyle === "classic";
   const isRoyal = templateStyle === "royal";
@@ -90,9 +115,24 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
   const accentColor = isRoyal ? "#B45309" : isClassic ? "#B45309" : "#0D9488";
   const paperBg = isClassic ? "#FFFDF8" : "#FFFFFF";
 
+  const baseFontFamily = isAr
+    ? '"Noto Naskh Arabic", "Noto Sans Arabic", "Amiri", "Noto Sans Bengali", sans-serif'
+    : isEn
+    ? '"Google Sans", "Inter", "Noto Sans Bengali", "Noto Sans Arabic", sans-serif'
+    : '"Noto Sans Bengali", "Noto Sans Arabic", "Hind Siliguri", "Google Sans", sans-serif';
+
+  const arabicTextStyle: React.CSSProperties = isAr
+    ? {
+        letterSpacing: "0",
+        fontFeatureSettings:
+          '"liga" 1, "calt" 1, "ccmp" 1, "mark" 1, "mkmk" 1, "kern" 1',
+      }
+    : {};
+
   const qrPayload = JSON.stringify({
     org: displayOrgName,
-    type: meta.titleBn,
+    type: displayTitle,
+    lang: language,
     memo: memoNumber,
     student: studentName,
     roll: String(roll || ""),
@@ -105,10 +145,15 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
     .map((p) => p.trim())
     .filter(Boolean);
 
+  const subtitleText = isEn ? meta.titleAr : meta.titleEn;
+  const isSubtitleArabic = isEn;
+
   return (
     <div
       data-keep-light="true"
       data-print="true"
+      dir={dir}
+      lang={language}
       className="a4-page certificate-paper"
       style={{
         width: "794px",
@@ -118,9 +163,10 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
         padding: isMinimal ? "40px" : "28px",
         boxSizing: "border-box",
         position: "relative",
-        fontFamily: '"Noto Sans Bengali", "Noto Sans Arabic", "Hind Siliguri", "Google Sans", sans-serif',
+        fontFamily: baseFontFamily,
         WebkitPrintColorAdjust: "exact",
         printColorAdjust: "exact",
+        ...arabicTextStyle,
       }}
     >
       {/* Outer Ornamental Frame */}
@@ -219,28 +265,32 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                   dir="rtl"
                   lang="ar"
                   style={{
-                    fontSize: "20px",
+                    fontSize: isAr ? "22px" : "20px",
                     fontWeight: 700,
                     lineHeight: 1.8,
                     color: primaryColor,
-                    fontFamily: '"Noto Sans Arabic", "Noto Naskh Arabic", "Amiri", sans-serif',
+                    fontFamily:
+                      '"Noto Sans Arabic", "Noto Naskh Arabic", "Amiri", sans-serif',
                     letterSpacing: "0",
-                    fontFeatureSettings: '"liga" 1, "calt" 1, "ccmp" 1, "mark" 1, "mkmk" 1, "kern" 1',
+                    fontFeatureSettings:
+                      '"liga" 1, "calt" 1, "ccmp" 1, "mark" 1, "mkmk" 1, "kern" 1',
                     unicodeBidi: "isolate",
                   }}
                 >
                   بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
                 </div>
-                <div
-                  style={{
-                    fontSize: "11px",
-                    color: "#475569",
-                    marginTop: "1px",
-                    letterSpacing: "normal",
-                  }}
-                >
-                  বিসমিল্লাহির রাহমানির রাহিম
-                </div>
+                {labels.bismillahSub && (
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#475569",
+                      marginTop: "1px",
+                      letterSpacing: "normal",
+                    }}
+                  >
+                    {labels.bismillahSub}
+                  </div>
+                )}
               </div>
             )}
 
@@ -288,18 +338,18 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
               <div style={{ textAlign: "center", flex: 1 }}>
                 <h1
                   style={{
-                    fontSize: "26px",
+                    fontSize: isEn ? "23px" : "26px",
                     fontWeight: 700,
                     color: primaryColor,
                     margin: 0,
-                    lineHeight: 1.3,
-                    letterSpacing: "normal",
+                    lineHeight: isAr ? 1.45 : 1.3,
+                    letterSpacing: isAr ? "0" : "normal",
                   }}
                 >
                   {displayOrgName}
                 </h1>
 
-                {padSettings.address && (
+                {displayAddress && (
                   <p
                     style={{
                       fontSize: "13px",
@@ -308,7 +358,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                       fontWeight: 500,
                     }}
                   >
-                    {padSettings.address}
+                    {displayAddress}
                   </p>
                 )}
 
@@ -329,15 +379,41 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                     }}
                   >
                     {padSettings.established && (
-                      <span>স্থাপিত: {toBengaliNumber(padSettings.established)}</span>
+                      <span>
+                        {labels.established}:{" "}
+                        {formatCertificateNumber(
+                          padSettings.established,
+                          language
+                        )}
+                      </span>
                     )}
                     {padSettings.eiinOrCode && (
-                      <span>· কোড: {toBengaliNumber(padSettings.eiinOrCode)}</span>
+                      <span>
+                        · {labels.code}:{" "}
+                        <span dir="ltr" style={{ unicodeBidi: "embed" }}>
+                          {formatCertificateNumber(
+                            padSettings.eiinOrCode,
+                            language
+                          )}
+                        </span>
+                      </span>
                     )}
                     {padSettings.phone && (
-                      <span>· মোবাইল: {toBengaliNumber(padSettings.phone)}</span>
+                      <span>
+                        · {labels.phone}:{" "}
+                        <span dir="ltr" style={{ unicodeBidi: "embed" }}>
+                          {formatCertificateNumber(padSettings.phone, language)}
+                        </span>
+                      </span>
                     )}
-                    {padSettings.email && <span>· ইমেইল: {padSettings.email}</span>}
+                    {padSettings.email && (
+                      <span>
+                        · {labels.email}:{" "}
+                        <span dir="ltr" style={{ unicodeBidi: "embed" }}>
+                          {padSettings.email}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -356,13 +432,24 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
               }}
             >
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>স্মারক নং: </span>
-                <span style={{ fontFamily: "monospace", fontSize: "13.5px" }}>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.memoNo}:{" "}
+                </span>
+                <span
+                  dir="ltr"
+                  style={{
+                    fontFamily: "monospace",
+                    fontSize: "13.5px",
+                    unicodeBidi: "embed",
+                  }}
+                >
                   {memoNumber || "—"}
                 </span>
               </div>
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>তারিখ: </span>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.date}:{" "}
+                </span>
                 <span>{displayDate || "—"}</span>
               </div>
             </div>
@@ -373,8 +460,8 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                 display: "flex",
                 justifyContent: "center",
                 alignItems: "center",
-                marginTop: "14px",
-                marginBottom: "24px",
+                marginTop: "12px",
+                marginBottom: "22px",
                 position: "relative",
                 zIndex: 2,
               }}
@@ -385,7 +472,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                   flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  minWidth: "280px",
+                  minWidth: "290px",
                   padding: "12px 40px",
                   borderTop: `2px solid ${accentColor}`,
                   borderBottom: `2px solid ${accentColor}`,
@@ -400,12 +487,12 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
               >
                 <div
                   style={{
-                    fontSize: "24px",
+                    fontSize: isEn ? "22px" : "24px",
                     fontWeight: 700,
                     color: primaryColor,
                     margin: 0,
-                    lineHeight: 1.35,
-                    letterSpacing: "normal",
+                    lineHeight: isAr ? 1.45 : 1.35,
+                    letterSpacing: isAr ? "0" : isEn ? "0.02em" : "normal",
                     position: "relative",
                     zIndex: 2,
                   }}
@@ -413,18 +500,26 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                   {displayTitle}
                 </div>
                 <div
+                  dir={isSubtitleArabic ? "rtl" : "ltr"}
+                  lang={isSubtitleArabic ? "ar" : "en"}
                   style={{
-                    fontSize: "11px",
+                    fontSize: isSubtitleArabic ? "13.5px" : "11px",
                     fontWeight: 600,
                     color: accentColor,
-                    letterSpacing: "0.1em",
-                    textTransform: "uppercase",
+                    letterSpacing: isSubtitleArabic ? "0" : "0.1em",
+                    textTransform: isSubtitleArabic ? "none" : "uppercase",
+                    fontFamily: isSubtitleArabic
+                      ? '"Noto Sans Arabic", "Noto Naskh Arabic", "Amiri", sans-serif'
+                      : undefined,
+                    fontFeatureSettings: isSubtitleArabic
+                      ? '"liga" 1, "calt" 1, "ccmp" 1, "mark" 1, "mkmk" 1, "kern" 1'
+                      : undefined,
                     marginTop: "4px",
                     position: "relative",
                     zIndex: 2,
                   }}
                 >
-                  {meta.titleEn}
+                  {subtitleText}
                 </div>
               </div>
             </div>
@@ -435,51 +530,73 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                 border: "1px solid #E2E8F0",
                 backgroundColor: "#F8FAFC",
                 padding: "14px 18px",
-                marginBottom: "24px",
+                marginBottom: "22px",
                 display: "grid",
                 gridTemplateColumns: "1fr 1fr",
                 rowGap: "8px",
                 columnGap: "24px",
-                fontSize: "13.5px",
-                lineHeight: 1.5,
+                fontSize: isAr ? "14px" : "13.5px",
+                lineHeight: isAr ? 1.65 : 1.5,
               }}
             >
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>শিক্ষার্থীর নাম: </span>
-                <strong style={{ color: "#0F172A" }}>{studentName || "—"}</strong>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.studentName}:{" "}
+                </span>
+                <strong style={{ color: "#0F172A" }}>
+                  {studentName || "—"}
+                </strong>
               </div>
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>শ্রেণি / জামাত: </span>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.classLabel}:{" "}
+                </span>
                 <strong style={{ color: "#0F172A" }}>{className || "—"}</strong>
               </div>
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>পিতার নাম: </span>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.fatherName}:{" "}
+                </span>
                 <strong style={{ color: "#0F172A" }}>{fatherName || "—"}</strong>
               </div>
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>রোল নম্বর: </span>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.rollNo}:{" "}
+                </span>
                 <strong style={{ color: "#0F172A" }}>
-                  {roll ? toBengaliNumber(roll) : "—"}
+                  {roll ? formatCertificateNumber(roll, language) : "—"}
                 </strong>
                 {studentUid && (
-                  <span style={{ color: "#475569", marginLeft: "10px" }}>
-                    (আইডি: <strong style={{ color: "#0F172A" }}>{toBengaliNumber(studentUid)}</strong>)
+                  <span style={{ color: "#475569", marginInlineStart: "10px" }}>
+                    ({labels.idLabel}:{" "}
+                    <strong style={{ color: "#0F172A" }}>
+                      {formatCertificateNumber(studentUid, language)}
+                    </strong>
+                    )
                   </span>
                 )}
               </div>
               {motherName && (
                 <div>
-                  <span style={{ color: "#475569", fontWeight: 500 }}>মাতার নাম: </span>
+                  <span style={{ color: "#475569", fontWeight: 500 }}>
+                    {labels.motherName}:{" "}
+                  </span>
                   <strong style={{ color: "#0F172A" }}>{motherName}</strong>
                 </div>
               )}
               <div>
-                <span style={{ color: "#475569", fontWeight: 500 }}>শিক্ষাবর্ষ: </span>
-                <strong style={{ color: "#0F172A" }}>{academicYear || "—"}</strong>
+                <span style={{ color: "#475569", fontWeight: 500 }}>
+                  {labels.academicYear}:{" "}
+                </span>
+                <strong style={{ color: "#0F172A" }}>
+                  {displayAcademicYear}
+                </strong>
               </div>
               {address && (
                 <div style={{ gridColumn: "1 / -1" }}>
-                  <span style={{ color: "#475569", fontWeight: 500 }}>স্থায়ী ঠিকানা: </span>
+                  <span style={{ color: "#475569", fontWeight: 500 }}>
+                    {labels.address}:{" "}
+                  </span>
                   <strong style={{ color: "#0F172A" }}>{address}</strong>
                 </div>
               )}
@@ -488,8 +605,8 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
             {/* Main Prose Body */}
             <div
               style={{
-                fontSize: "15.5px",
-                lineHeight: 1.95,
+                fontSize: isAr ? "16.5px" : isEn ? "14.5px" : "15.5px",
+                lineHeight: isAr ? 2.05 : isEn ? 1.82 : 1.95,
                 color: "#0F172A",
                 textAlign: "justify",
                 padding: "0 4px",
@@ -509,14 +626,14 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                 ))
               ) : (
                 <p style={{ color: "#64748B", fontStyle: "italic" }}>
-                  সনদপত্রের বিবরণ এখানে প্রদর্শিত হবে...
+                  {labels.emptyBodyPlaceholder}
                 </p>
               )}
             </div>
           </div>
 
           {/* BOTTOM SIGNATURE & VERIFICATION SECTION */}
-          <div style={{ position: "relative", zIndex: 1, marginTop: "36px" }}>
+          <div style={{ position: "relative", zIndex: 1, marginTop: "32px" }}>
             <div
               style={{
                 display: "flex",
@@ -526,7 +643,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                 paddingTop: "18px",
               }}
             >
-              {/* Left: Prepared By + Official Seal Note */}
+              {/* Start: Prepared By + Official Seal Note */}
               <div style={{ width: "185px", textAlign: "center" }}>
                 <div
                   style={{
@@ -550,10 +667,10 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                     color: "#1E293B",
                   }}
                 >
-                  প্রস্তুতকারীর স্বাক্ষর
+                  {labels.preparedBy}
                 </div>
                 <div style={{ fontSize: "11px", color: "#64748B" }}>
-                  দাপ্তরিক ও যাচাইকারী
+                  {labels.officeVerifier}
                 </div>
               </div>
 
@@ -590,7 +707,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                         marginTop: "4px",
                       }}
                     >
-                      যাচাইকরণ QR কোড
+                      {labels.qrCaption}
                     </span>
                   </>
                 ) : (
@@ -609,12 +726,12 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                       padding: "4px",
                     }}
                   >
-                    প্রতিষ্ঠানের সিলমোহর
+                    {labels.officialSeal}
                   </div>
                 )}
               </div>
 
-              {/* Right: Principal / Muhtamim Signature */}
+              {/* End: Principal / Muhtamim Signature */}
               <div style={{ width: "205px", textAlign: "center" }}>
                 <div
                   style={{
@@ -628,7 +745,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                     color: primaryColor,
                   }}
                 >
-                  {padSettings.principalName || ""}
+                  {displayPrincipalName}
                 </div>
                 <div
                   style={{
@@ -639,7 +756,7 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                     color: "#0F172A",
                   }}
                 >
-                  {padSettings.principalTitle?.trim() || "মুহতামিম / অধ্যক্ষ"}
+                  {displayPrincipalTitle}
                 </div>
                 <div style={{ fontSize: "11px", color: "#475569" }}>
                   {displayOrgName}
@@ -659,8 +776,15 @@ export const CertificateFrame: React.FC<CertificateFrameProps> = ({
                 color: "#64748B",
               }}
             >
-              <span>ডিজিটাল সনদপত্র · {displayOrgName}</span>
-              <span>স্মারক নং: {memoNumber}</span>
+              <span>
+                {labels.digitalCertificate} · {displayOrgName}
+              </span>
+              <span>
+                {labels.memoNo}:{" "}
+                <span dir="ltr" style={{ unicodeBidi: "embed" }}>
+                  {memoNumber}
+                </span>
+              </span>
             </div>
           </div>
         </div>

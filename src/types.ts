@@ -142,18 +142,28 @@ export interface OrgSignatureSettings {
 
 export type CertificateType = 'testimonial' | 'bonafide' | 'transfer' | 'merit';
 
+export type CertificateLanguage = 'bn' | 'en' | 'ar';
+
 export type CertificateTemplateStyle = 'classic' | 'royal' | 'minimal';
 
 export interface CertificatePadSettings {
   orgNameBn?: string;
+  orgNameEn?: string;
+  orgNameAr?: string;
   address?: string;
+  addressEn?: string;
+  addressAr?: string;
   phone?: string;
   email?: string;
   established?: string;
   eiinOrCode?: string;
   logoUrl?: string;
   principalTitle?: string;
+  principalTitleEn?: string;
+  principalTitleAr?: string;
   principalName?: string;
+  principalNameEn?: string;
+  principalNameAr?: string;
   showBismillah?: boolean;
   showWatermark?: boolean;
   showQrCode?: boolean;
@@ -163,6 +173,7 @@ export interface CertificateRecord {
   id: string;
   orgId: string;
   certificateType: CertificateType;
+  language?: CertificateLanguage;
   memoNumber: string;
   studentId: string;
   studentUid?: string;
