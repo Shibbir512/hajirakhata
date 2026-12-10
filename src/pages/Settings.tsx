@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { AnimatePresence, motion } from "framer-motion";
-import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save, Smartphone, RefreshCw, CheckCircle2, AlertCircle, ChevronDown, ChevronsUpDown, Database } from "lucide-react";
+import { FileBadge, User, LogOut, Building, Mail, Shield, Users, Trash2, Ban, ShieldCheck, UserCog, UserMinus, Phone, List, X, Camera, Upload, Loader2, Bell, Clock, MessageCircle, PenTool, Save, Smartphone, RefreshCw, CheckCircle2, AlertCircle, ChevronDown, ChevronsUpDown, Database, Info, HelpCircle } from "lucide-react";
 import { doc, updateDoc, collection, query, where, getDocs, getDoc, deleteField, deleteDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { deleteUser, updateProfile } from "firebase/auth";
 import { db, auth, storage } from "../firebase";
@@ -234,7 +235,7 @@ const Settings: React.FC = () => {
     if (isSuperAdmin) {
       ids.push("pending-users", "whatsapp", "system-overview");
     }
-    ids.push("danger");
+    ids.push("about", "danger");
     return ids;
   }, [isNativeOtaSupported, role, isSuperAdmin]);
 
@@ -1721,7 +1722,107 @@ const Settings: React.FC = () => {
         </div>
       )}
 
-      {/* Group 5: Security & Danger Zone */}
+      {/* Group 5: App About & Support */}
+      <div className="space-y-3">
+        <p className="px-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          অ্যাপ তথ্য ও সহায়তা
+        </p>
+
+        <CollapsibleSettingsCard
+          id="about"
+          title="অ্যাপ সম্পর্কে (About)"
+          subtitle={`হাজিরা খাতা • ভার্সন ${otaCurrentVersion} (${isNativeOtaSupported ? "Android অ্যাপ" : "ওয়েব অ্যাপ"})`}
+          icon={<Info className="w-5 h-5" />}
+          iconClassName="bg-gradient-to-tr from-[#0F5C7A]/15 to-sky-500/15 text-[#0F5C7A] dark:text-sky-400"
+          badge={
+            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              v{otaCurrentVersion}
+            </span>
+          }
+          isOpen={Boolean(openSections["about"])}
+          onToggle={toggleSection}
+        >
+          <div className="space-y-5">
+            {/* Brand Banner */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-gradient-to-br from-[#0F5C7A]/5 via-teal-500/5 to-transparent dark:from-[#0F5C7A]/20 dark:via-teal-950/20 border border-[#0F5C7A]/15 dark:border-slate-800">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src="/icon.png"
+                  alt="হাজিরা খাতা"
+                  className="w-14 h-14 rounded-2xl object-cover shadow-sm border border-white dark:border-slate-700 shrink-0"
+                />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                      হাজিরা খাতা
+                    </h4>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#0F5C7A]/10 dark:bg-teal-500/20 text-[#0F5C7A] dark:text-teal-300">
+                      {isNativeOtaSupported ? "Android APK" : "Web / PWA"}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                    শিক্ষা প্রতিষ্ঠান পরিচালনা সহজ করুন
+                  </p>
+                </div>
+              </div>
+              <div className="text-left sm:text-right">
+                <p className="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">
+                  বর্তমান বিল্ড
+                </p>
+                <p className="text-sm font-mono font-bold text-slate-700 dark:text-slate-200 mt-0.5">
+                  {otaCurrentVersion}
+                </p>
+              </div>
+            </div>
+
+            {/* Key Capabilities */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
+                <CheckCircle2 className="w-4 h-4 text-[#0F5C7A] dark:text-teal-400 mt-0.5 shrink-0" />
+                <span className="text-slate-700 dark:text-slate-300">দৈনিক হাজিরা খাতা, অনুপস্থিতি ও ছুটি ব্যবস্থাপনা</span>
+              </div>
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
+                <CheckCircle2 className="w-4 h-4 text-[#0F5C7A] dark:text-teal-400 mt-0.5 shrink-0" />
+                <span className="text-slate-700 dark:text-slate-300">পরীক্ষা, ফলাফল, মার্কশিট ও সনদপত্র তৈরি</span>
+              </div>
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
+                <CheckCircle2 className="w-4 h-4 text-[#0F5C7A] dark:text-teal-400 mt-0.5 shrink-0" />
+                <span className="text-slate-700 dark:text-slate-300">ফি সেটআপ, আদায়, রিসিট ও আর্থিক রিপোর্ট</span>
+              </div>
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
+                <CheckCircle2 className="w-4 h-4 text-[#0F5C7A] dark:text-teal-400 mt-0.5 shrink-0" />
+                <span className="text-slate-700 dark:text-slate-300">নিরাপদ JSON ব্যাকআপ এবং Android OTA আপডেট</span>
+              </div>
+            </div>
+
+            {/* Support & Links */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <WhatsAppSupportButton variant="badge" label="হোয়াটসঅ্যাপ সাপোর্ট" />
+                <a
+                  href="mailto:shibbir.ahma.2025@gmail.com?subject=হাজিরা খাতা সাপোর্ট"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>ইমেইল</span>
+                </a>
+                <Link
+                  to="/help"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>ব্যবহার নির্দেশিকা</span>
+                </Link>
+              </div>
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                &copy; {new Date().getFullYear()} হাজিরা খাতা • সর্বস্বত্ব সংরক্ষিত
+              </p>
+            </div>
+          </div>
+        </CollapsibleSettingsCard>
+      </div>
+
+      {/* Group 6: Security & Danger Zone */}
       <div className="space-y-3">
         <p className="px-1 text-xs font-bold uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80">
           নিরাপত্তা ও ঝুঁকিপূর্ণ এলাকা
