@@ -20,14 +20,18 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
   componentDidCatch(error: any, errorInfo: any) {
     console.error("ErrorBoundary caught an error", error, errorInfo);
-    // Handle chunk loading errors (e.g. "Failed to fetch dynamically imported module")
-    const isChunkLoadFailed = error?.message?.match(/Failed to fetch dynamically imported module/i);
-    if (isChunkLoadFailed) {
-      const chunkFailedKey = "ChunkLoadAttempted";
-      const hasAttempted = sessionStorage.getItem(chunkFailedKey);
-      // Only reload at most once per session to avoid infinite reload loops
-      if (!hasAttempted) {
-        sessionStorage.setItem(chunkFailedKey, "true");
+    const msg = error?.message || "";
+    const isRecoverableChunkOrHookError =
+      /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg) ||
+      /Cannot read properties of null \(reading 'useContext'\)|Invalid hook call/i.test(msg);
+
+    if (isRecoverableChunkOrHookError) {
+      const reloadKey = "ChunkLoadAttemptedAt";
+      const lastAttempt = Number(sessionStorage.getItem(reloadKey) || "0");
+      const now = Date.now();
+      // Only reload once within a 15s window to prevent infinite reload loops
+      if (!lastAttempt || now - lastAttempt > 15000) {
+        sessionStorage.setItem(reloadKey, String(now));
         window.location.reload();
       }
     }
