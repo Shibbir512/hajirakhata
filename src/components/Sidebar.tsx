@@ -30,6 +30,7 @@ import {
   FileOutput,
   Trophy,
   History,
+  ListChecks,
 } from "lucide-react";
 import clsx from "clsx";
 import { useTheme } from "../context/ThemeContext";
@@ -118,6 +119,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen }) => {
 
   const studentLinks = orgId ? [
     { name: "শিক্ষার্থী", path: "/students", icon: Users },
+    { name: "ছাত্র লিস্ট ও দল", path: "/student-lists", icon: ListChecks },
     { name: "প্রাক্তন শিক্ষার্থী", path: "/alumni", icon: GraduationCap },
     { name: "শ্রেণি", path: "/classes", icon: BookOpen },
   ] : [];

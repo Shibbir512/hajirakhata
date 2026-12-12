@@ -202,3 +202,45 @@ export interface CertificateRecord {
   updatedAt?: number;
 }
 
+export type StudentListType = 'general' | 'cleaning' | 'study' | 'discipline' | 'event';
+
+export type StudentListScope = 'single_class' | 'multi_class';
+
+export interface StudentListCategory {
+  id: string;
+  name: string;
+  color?: string;
+}
+
+export interface StudentListItem {
+  id: string;
+  studentId?: string;
+  studentName: string;
+  roll?: number;
+  classId?: string;
+  className?: string;
+  categoryId?: string;
+  isDone: boolean;
+  doneAt?: number;
+  note?: string;
+  addedAt: number;
+}
+
+export interface StudentList {
+  id: string;
+  orgId: string;
+  title: string;
+  description?: string;
+  listType: StudentListType;
+  scope: StudentListScope;
+  classIds: string[];
+  classNames: string[];
+  date: string; // dd mm yyyy (en-GB format)
+  categories: StudentListCategory[];
+  items: StudentListItem[];
+  status: 'active' | 'completed';
+  createdByUid: string;
+  createdByName: string;
+  createdAt: number;
+  updatedAt: number;
+}

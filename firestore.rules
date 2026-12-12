@@ -1,178 +1,184 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    function isAuthenticated() {
-      return request.auth != null;
-    }
+
     function isSuperAdmin() {
-      return isAuthenticated() && 
-        ('email' in request.auth.token) &&
-        (request.auth.token.email == "shibbir.ahma.2025@gmail.com");
-    }
-    function getUserData() {
-      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-      return (userDoc != null && userDoc.data != null) ? userDoc.data : null;
+      return request.auth != null &&
+        request.auth.token.get('email', '') == "shibbir.ahma.2025@gmail.com";
     }
     function getRole(orgId) {
-      let data = getUserData();
-      return data == null ? null :  
-            ('roles' in data && data.roles is map && orgId in data.roles) ? data.roles[orgId] :
-            ('organizationId' in data && data.organizationId == orgId && 'role' in data) ? data.role :
-            null;
+      let d = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return orgId in d.get('roles', {})
+        ? d.roles[orgId]
+        : (d.get('organizationId', '') == orgId ? d.get('role', '') : '');
     }
-    function isAdmin(orgId) {
-      let role = getRole(orgId);
-      return isSuperAdmin() || (isAuthenticated() && (role == 'admin' || role == 'super_admin'));
-    }
-    function isTeacher(orgId) {
-      let role = getRole(orgId);
-      return isSuperAdmin() || (isAuthenticated() && (role == 'admin' || role == 'super_admin' || role == 'teacher'));
-    }
-    function isViewer(orgId) {
-      let role = getRole(orgId);
-      return isSuperAdmin() || (isAuthenticated() && (role == 'admin' || role == 'super_admin' || role == 'teacher' || role == 'viewer'));
-    }
-    function isAssignedTeacher(orgId, classId) {
-      let classDoc = get(/databases/$(database)/documents/organizations/$(orgId)/classes/$(classId));
-      return classDoc != null && classDoc.data != null &&  
-            'teacherIds' in classDoc.data && 
-            request.auth.uid in classDoc.data.teacherIds;
+    function hasRole(orgId, allowed) {
+      return request.auth != null && getRole(orgId) in allowed;
     }
     function isMember(orgId) {
-      return isSuperAdmin() || (isAuthenticated() && (getRole(orgId) != null || (getUserData() != null && getUserData().organizationId == orgId)));
+      let d = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return request.auth != null && (
+        orgId in d.get('roles', {}) ||
+        d.get('organizationId', '') == orgId
+      );
     }
-    function isVersionCorrect() {
-      return !('version' in resource.data) ||  
-            ('version' in request.resource.data && request.resource.data.version == resource.data.version + 1);
-    }
+
     match /{document=**} {
       allow read, write, delete: if isSuperAdmin();
     }
-    function isRolesUpdateValid(callerOrgId) {
-      let oldRoles = ('roles' in resource.data) ? resource.data.roles : {};
-      let newRoles = ('roles' in request.resource.data) ? request.resource.data.roles : {};
-      return newRoles == oldRoles || newRoles.diff(oldRoles).affectedKeys().hasOnly([callerOrgId]);
-    }
-    function isVisitedOrgsUpdateValid(callerOrgId) {
-      let oldVisited = ('visitedOrgs' in resource.data) ? resource.data.visitedOrgs : {};
-      let newVisited = ('visitedOrgs' in request.resource.data) ? request.resource.data.visitedOrgs : {};
-      return newVisited == oldVisited || newVisited.diff(oldVisited).affectedKeys().hasOnly([callerOrgId]);
-    }
-    // Secure user updates:
-    function canUpdateUser(userId) {
-       let isSelfUpdate = isAuthenticated() && request.auth.uid == userId;
-       let callerData = getUserData();
-       let callerOrgId = (callerData != null && 'organizationId' in callerData) ? callerData.organizationId : '';
-       
-       let callerRoles = (callerData != null && 'roles' in callerData) ? callerData.roles : {};
-       let callerRole = callerOrgId in callerRoles ? callerRoles[callerOrgId] : ((callerData != null && 'role' in callerData) ? callerData.role : '');
-       let isCallerAdmin = callerRole == 'admin';
-       
-       let diff = request.resource.data.diff(resource.data);
-       let onlyAllowedKeys = diff.affectedKeys().hasOnly(['roles', 'organizationId', 'visitedOrgs']);
-       
-       return isSuperAdmin() || 
-              isSelfUpdate || 
-              (callerData != null && callerOrgId != '' && isCallerAdmin && onlyAllowedKeys && isRolesUpdateValid(callerOrgId) && isVisitedOrgsUpdateValid(callerOrgId));
-    }
+
     match /users/{userId} {
-      // Org admins need to read users associated with their orgs to approve them
-      allow read: if isSuperAdmin() || isAuthenticated();
-      allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if canUpdateUser(userId);
-      allow delete: if isSuperAdmin();
-      allow list: if isSuperAdmin() || isAuthenticated();
+      function canOrgAdminUpdate() {
+        let caller = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        let orgId = caller.get('organizationId', '');
+        let role = orgId in caller.get('roles', {}) ? caller.roles[orgId] : caller.get('role', '');
+        let oldRoles = resource.data.get('roles', {});
+        let newRoles = request.resource.data.get('roles', {});
+        let oldVisited = resource.data.get('visitedOrgs', {});
+        let newVisited = request.resource.data.get('visitedOrgs', {});
+        return orgId != '' && role == 'admin' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roles', 'organizationId', 'visitedOrgs']) &&
+          (newRoles == oldRoles || newRoles.diff(oldRoles).affectedKeys().hasOnly([orgId])) &&
+          (newVisited == oldVisited || newVisited.diff(oldVisited).affectedKeys().hasOnly([orgId]));
+      }
+      allow read, list: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && (request.auth.uid == userId || canOrgAdminUpdate());
+      allow delete: if false;
     }
+
     match /organizations/{orgId} {
-      allow get: if true;
-      allow list: if true;
-      allow create: if isAuthenticated() && (
-        isSuperAdmin() ||
-        !('pushNotificationsAllowed' in request.resource.data) ||
-        request.resource.data.pushNotificationsAllowed == false
-      );
-      allow update: if isSuperAdmin() || (
-        isAdmin(orgId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pushNotificationsAllowed'])
-      );
-      allow delete: if isSuperAdmin();
+      allow get, list: if true;
+      allow create: if request.auth != null &&
+        request.resource.data.get('pushNotificationsAllowed', false) == false;
+      allow update: if hasRole(orgId, ['admin', 'super_admin']) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pushNotificationsAllowed']);
+      allow delete: if false;
+
       match /academic_years/{yearId} {
         allow read: if true;
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /classes/{classId} {
         allow read: if true;
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /exams/{examId} {
         allow read: if true;
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /subjects/{subjectId} {
         allow read: if true;
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /students/{studentId} {
+        function isAssignedTeacher(classId) {
+          return request.auth != null &&
+            request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)/classes/$(classId)).data.get('teacherIds', []);
+        }
         allow read: if true;
-        allow create: if isAdmin(orgId) || isAssignedTeacher(orgId, request.resource.data.classId);
-        allow update: if isAdmin(orgId) || isAssignedTeacher(orgId, resource.data.classId);
-        allow delete: if isAdmin(orgId) || isAssignedTeacher(orgId, resource.data.classId);
+        allow create: if hasRole(orgId, ['admin', 'super_admin']) || isAssignedTeacher(request.resource.data.classId);
+        allow update, delete: if hasRole(orgId, ['admin', 'super_admin']) || isAssignedTeacher(resource.data.classId);
       }
       match /results/{resultId} {
-        allow read: if isTeacher(orgId) || ('status' in resource.data && resource.data.status == 'published');
-        allow create: if isTeacher(orgId);
-        allow update: if isTeacher(orgId) && isVersionCorrect();
-        allow delete: if isAdmin(orgId);
+        allow read: if hasRole(orgId, ['admin', 'super_admin', 'teacher']) || resource.data.get('status', '') == 'published';
+        allow create: if hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow update: if hasRole(orgId, ['admin', 'super_admin', 'teacher']) &&
+          (!('version' in resource.data) || request.resource.data.get('version', -1) == resource.data.version + 1);
+        allow delete: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /attendance_sessions/{sessionId} {
-        allow read: if isViewer(orgId);
-        allow create: if isTeacher(orgId);
-        allow update: if isTeacher(orgId) && (isVersionCorrect() || isAdmin(orgId));
-        allow delete: if isAdmin(orgId);
+        allow read: if hasRole(orgId, ['admin', 'super_admin', 'teacher', 'viewer']);
+        allow create: if hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow update: if hasRole(orgId, ['admin', 'super_admin']) || (
+          hasRole(orgId, ['teacher']) &&
+          (!('version' in resource.data) || request.resource.data.get('version', -1) == resource.data.version + 1)
+        );
+        allow delete: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /leaves/{leaveId} {
-        allow read: if isViewer(orgId);
-        allow create: if isTeacher(orgId);
-        allow update: if isTeacher(orgId);
-        allow delete: if isAdmin(orgId);
+        allow read: if hasRole(orgId, ['admin', 'super_admin', 'teacher', 'viewer']);
+        allow create, update: if hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow delete: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /holidays/{holidayId} {
         allow read: if isMember(orgId);
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
       match /certificates/{certId} {
-        allow read: if isViewer(orgId);
-        allow create, update: if isTeacher(orgId);
-        allow delete: if isAdmin(orgId);
+        allow read: if hasRole(orgId, ['admin', 'super_admin', 'teacher', 'viewer']);
+        allow create, update: if hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow delete: if hasRole(orgId, ['admin', 'super_admin']);
+      }
+      match /student_lists/{listId} {
+        function isValidStudentList(data) {
+          return listId.size() <= 128 &&
+            listId.matches('^[a-zA-Z0-9_\\-]+$') &&
+            data.keys().hasOnly([
+              'id', 'orgId', 'title', 'description', 'listType', 'scope',
+              'classIds', 'classNames', 'date', 'categories', 'items',
+              'status', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+            ]) &&
+            data.id == listId &&
+            data.orgId == orgId &&
+            data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+            data.get('description', '') is string && data.get('description', '').size() <= 600 &&
+            data.listType in ['general', 'cleaning', 'study', 'discipline', 'event'] &&
+            data.scope in ['single_class', 'multi_class'] &&
+            data.status in ['active', 'completed'] &&
+            data.classIds is list && data.classIds.size() <= 60 &&
+            data.classNames is list && data.classNames.size() <= 60 &&
+            data.categories is list && data.categories.size() <= 30 &&
+            data.items is list && data.items.size() <= 300 &&
+            data.date is string && data.date.size() <= 32 &&
+            data.createdByUid is string && data.createdByName is string &&
+            data.createdAt is number && data.updatedAt is number;
+        }
+        allow list: if hasRole(orgId, ['admin', 'super_admin', 'teacher', 'viewer']);
+        allow get: if listId.size() <= 128 && hasRole(orgId, ['admin', 'super_admin', 'teacher', 'viewer']);
+        allow create: if isValidStudentList(request.resource.data) &&
+          request.resource.data.createdByUid == request.auth.uid &&
+          hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow update: if isValidStudentList(request.resource.data) &&
+          request.resource.data.createdByUid == resource.data.createdByUid &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'description', 'listType', 'scope', 'classIds', 'classNames',
+            'date', 'categories', 'items', 'status', 'updatedAt'
+          ]) &&
+          hasRole(orgId, ['admin', 'super_admin', 'teacher']);
+        allow delete: if listId.size() <= 128 && (
+          hasRole(orgId, ['admin', 'super_admin']) ||
+          (hasRole(orgId, ['teacher']) && resource.data.createdByUid == request.auth.uid)
+        );
       }
       match /{document=**} {
         allow read: if isMember(orgId);
-        allow write: if isAdmin(orgId);
+        allow write: if hasRole(orgId, ['admin', 'super_admin']);
       }
     }
-    
+
     match /globalSettings/{document=**} {
       allow read: if true;
-      allow write: if isSuperAdmin();
+      allow write: if false;
     }
     match /feeCategories/{categoryId} {
-      allow read: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isMember(resource.data.orgId));
-      allow create: if isSuperAdmin() || (request.resource != null && 'orgId' in request.resource.data && isAdmin(request.resource.data.orgId));
-      allow update, delete: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isAdmin(resource.data.orgId));
+      allow read: if resource != null && 'orgId' in resource.data && isMember(resource.data.orgId);
+      allow create: if request.resource != null && 'orgId' in request.resource.data && hasRole(request.resource.data.orgId, ['admin', 'super_admin']);
+      allow update, delete: if resource != null && 'orgId' in resource.data && hasRole(resource.data.orgId, ['admin', 'super_admin']);
     }
     match /feeSetups/{setupId} {
-      allow read: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isMember(resource.data.orgId));
-      allow create: if isSuperAdmin() || (request.resource != null && 'orgId' in request.resource.data && isAdmin(request.resource.data.orgId));
-      allow update, delete: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isAdmin(resource.data.orgId));
+      allow read: if resource != null && 'orgId' in resource.data && isMember(resource.data.orgId);
+      allow create: if request.resource != null && 'orgId' in request.resource.data && hasRole(request.resource.data.orgId, ['admin', 'super_admin']);
+      allow update, delete: if resource != null && 'orgId' in resource.data && hasRole(resource.data.orgId, ['admin', 'super_admin']);
     }
     match /feeCollections/{collectionId} {
-      allow read: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isMember(resource.data.orgId));
-      allow create: if isSuperAdmin() || (request.resource != null && 'orgId' in request.resource.data && isTeacher(request.resource.data.orgId));
-      allow update, delete: if isSuperAdmin() || (resource != null && 'orgId' in resource.data && isTeacher(resource.data.orgId));
+      allow read: if resource != null && 'orgId' in resource.data && isMember(resource.data.orgId);
+      allow create: if request.resource != null && 'orgId' in request.resource.data && hasRole(request.resource.data.orgId, ['admin', 'super_admin', 'teacher']);
+      allow update, delete: if resource != null && 'orgId' in resource.data && hasRole(resource.data.orgId, ['admin', 'super_admin', 'teacher']);
     }
     match /counters/{document=**} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if request.auth != null;
     }
   }
 }

@@ -38,6 +38,12 @@ export function getRouteMeta(pathname: string): RouteMeta {
   if (path === "/students") {
     return { title: "শিক্ষার্থী তালিকা", parentPath: "/", parentLabel: "ড্যাশবোর্ড" };
   }
+  if (path === "/student-lists") {
+    return { title: "ছাত্র লিস্ট ও দল", parentPath: "/", parentLabel: "ড্যাশবোর্ড" };
+  }
+  if (path.startsWith("/student-lists/")) {
+    return { title: "লিস্টের বিস্তারিত", parentPath: "/student-lists", parentLabel: "ছাত্র লিস্ট ও দল" };
+  }
   if (path.startsWith("/student-profile")) {
     return { title: "শিক্ষার্থী প্রোফাইল", parentPath: "/students", parentLabel: "শিক্ষার্থী তালিকা" };
   }

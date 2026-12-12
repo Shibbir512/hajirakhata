@@ -134,6 +134,10 @@ const CertificatesDashboard = lazy(() => import("./src/pages/certificates/Certif
 const CertificateGenerator = lazy(() => import("./src/pages/certificates/CertificateGenerator"));
 const CertificateHistory = lazy(() => import("./src/pages/certificates/CertificateHistory"));
 
+// Student Custom Lists Pages
+const StudentLists = lazy(() => import("./src/pages/StudentLists"));
+const StudentListDetail = lazy(() => import("./src/pages/StudentListDetail"));
+
 const LoadingFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg-main)]">
     <div className="w-12 h-12 border-4 border-[#0F5C7A]/20 border-t-[#0F5C7A] rounded-full animate-spin"></div>
@@ -360,6 +364,8 @@ const AppRoutes = () => (
           <Route path="attendance/leave" element={<LeaveManagement />} />
           <Route path="attendance/struck-off" element={<StruckOffStudents />} />
           <Route path="students" element={<Students />} />
+          <Route path="student-lists" element={<StudentLists />} />
+          <Route path="student-lists/:listId" element={<StudentListDetail />} />
           <Route path="alumni" element={<Alumni />} />
           <Route path="classes" element={<Classes />} />
           <Route path="classes/:classId" element={<ClassDetails />} />

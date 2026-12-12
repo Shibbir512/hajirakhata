@@ -34,6 +34,7 @@ import {
   History,
   Wallet,
   Sliders,
+  ListChecks,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import clsx from "clsx";
@@ -102,6 +103,7 @@ const BottomNavigation: React.FC = () => {
     location.pathname.startsWith("/attendance") || location.pathname === "/reports";
   const isStudentsActive =
     location.pathname.startsWith("/students") ||
+    location.pathname.startsWith("/student-lists") ||
     location.pathname.startsWith("/classes") ||
     location.pathname.startsWith("/alumni");
   const isResultsActive =
@@ -140,6 +142,7 @@ const BottomNavigation: React.FC = () => {
 
   const studentItems = [
     { name: "শিক্ষার্থী তালিকা", path: "/students", desc: "সকল সক্রিয় ও আর্কাইভ শিক্ষার্থী", icon: Users, color: "text-teal-500 bg-teal-500/10" },
+    { name: "ছাত্র লিস্ট ও দল", path: "/student-lists", desc: "কাজ, পড়া শোনা ও বিশেষ তালিকা", icon: ListChecks, color: "text-indigo-500 bg-indigo-500/10" },
     { name: "শ্রেণি ব্যবস্থাপনা", path: "/classes", desc: "শ্রেণি ও শাখা পরিচালনা", icon: BookOpen, color: "text-blue-500 bg-blue-500/10" },
     { name: "প্রাক্তন শিক্ষার্থী", path: "/alumni", desc: "অ্যালামনাই ও উত্তীর্ণ ছাত্র", icon: GraduationCap, color: "text-purple-500 bg-purple-500/10" },
   ];

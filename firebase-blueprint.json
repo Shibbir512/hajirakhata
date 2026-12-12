@@ -67,6 +67,30 @@
         "lastSeen": { "type": "number" }
       },
       "required": ["email"]
+    },
+    "StudentList": {
+      "title": "StudentList",
+      "description": "Custom student duty, study follow-up, or discipline list supporting single/multi-class and multiple categories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "listType": { "type": "string", "enum": ["general", "cleaning", "study", "discipline", "event"] },
+        "scope": { "type": "string", "enum": ["single_class", "multi_class"] },
+        "classIds": { "type": "array" },
+        "classNames": { "type": "array" },
+        "date": { "type": "string", "maxLength": 32 },
+        "categories": { "type": "array" },
+        "items": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "orgId", "title", "listType", "scope", "classIds", "classNames", "date", "categories", "items", "status", "createdByUid", "createdByName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -85,6 +109,10 @@
     "organizations/{orgId}/leaves/{leaveId}": {
       "schema": "Leave",
       "description": "Leaves collection nested under organization"
+    },
+    "organizations/{orgId}/student_lists/{listId}": {
+      "schema": "StudentList",
+      "description": "Custom student lists nested under organization"
     }
   }
 }
