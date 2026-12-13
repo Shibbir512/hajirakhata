@@ -32,7 +32,11 @@ import {
   StudentListTemplate,
   formatListDateBn,
   formatStudentListAsText,
+  getCategoryColorStyle,
+  getListStatusSummary,
+  getListTitleTheme,
   getScopeDisplayLabel,
+  isItemChecked,
 } from "../utils/studentListsUtils";
 import { ClassSelect } from "../components/ClassSelect";
 import { CreateEditListModal } from "../components/student-lists/CreateEditListModal";
@@ -84,7 +88,7 @@ const StudentLists: React.FC = () => {
       0
     );
     const totalDoneItems = activeLists.reduce(
-      (sum, l) => sum + (l.items?.filter((i) => i.isDone).length || 0),
+      (sum, l) => sum + (l.items?.filter((i) => isItemChecked(i)).length || 0),
       0
     );
     return {
@@ -381,14 +385,12 @@ const StudentLists: React.FC = () => {
         /* Lists Grid */
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredLists.map((list) => {
-            const typeMeta =
-              STUDENT_LIST_TYPE_META[list.listType] ||
-              STUDENT_LIST_TYPE_META.general;
+            const titleTheme = getListTitleTheme(list.listType, list.id);
             const TypeIcon = LIST_TYPE_ICONS[list.listType] || ListChecks;
-            const totalItems = list.items.length;
-            const doneItems = list.items.filter((i) => i.isDone).length;
-            const progressPct =
-              totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
+            const summary = getListStatusSummary(list.items);
+            const totalItems = summary.total;
+            const checkedItems = summary.checked;
+            const progressPct = summary.progressPct;
             const isCompleted = list.status === "completed";
 
             return (
@@ -399,22 +401,38 @@ const StudentLists: React.FC = () => {
                   "group bg-white dark:bg-[#111C2E] rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer overflow-hidden",
                   isCompleted
                     ? "border-slate-200/70 dark:border-slate-800/70 opacity-85 hover:opacity-100"
-                    : "border-slate-200/90 dark:border-slate-800 hover:border-[#0F5C7A]/50 dark:hover:border-teal-500/50 hover:shadow-md"
+                    : clsx(
+                        "border-slate-200/90 dark:border-slate-800 hover:shadow-md",
+                        titleTheme.hoverBorder
+                      )
                 )}
               >
-                <div className="p-5 space-y-3.5">
-                  {/* Top Row: Icon + Title + Metadata */}
+                {/* Colorful Top Bar */}
+                <div
+                  className={clsx(
+                    "h-1.5 w-full bg-gradient-to-r",
+                    titleTheme.topBar
+                  )}
+                />
+
+                <div className="p-5 space-y-3.5 flex-1">
+                  {/* Top Row: Icon + Colorful Title + Metadata */}
                   <div className="flex items-start gap-3">
                     <div
                       className={clsx(
                         "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5",
-                        typeMeta.iconBg
+                        titleTheme.iconBg
                       )}
                     >
                       <TypeIcon className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-[15.5px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 group-hover:text-[#0F5C7A] dark:group-hover:text-teal-300 transition-colors">
+                      <h3
+                        className={clsx(
+                          "text-[16px] font-extrabold leading-snug line-clamp-2 transition-colors",
+                          titleTheme.titleText
+                        )}
+                      >
                         {list.title}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
@@ -442,34 +460,40 @@ const StudentLists: React.FC = () => {
                     </p>
                   )}
 
-                  {/* Categories Clean Inline Summary */}
+                  {/* Categories Clean Colorful Inline Summary */}
                   {list.categories.length > 0 && (
-                    <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                      <span className="text-slate-400 dark:text-slate-500 font-medium mr-1.5">
+                    <div className="text-xs leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-slate-400 dark:text-slate-500 font-medium">
                         ক্যাটাগরি:
                       </span>
                       {list.categories.slice(0, 4).map((cat, idx) => {
                         const count = list.items.filter(
                           (i) => i.categoryId === cat.id
                         ).length;
+                        const cStyle = getCategoryColorStyle(cat.color, idx);
                         return (
                           <React.Fragment key={cat.id}>
                             {idx > 0 && (
                               <span
-                                className="mx-1.5 text-slate-300 dark:text-slate-600"
+                                className="text-slate-300 dark:text-slate-600"
                                 aria-hidden="true"
                               >
                                 ·
                               </span>
                             )}
-                            <span className="font-semibold tabular-nums">
+                            <span
+                              className={clsx(
+                                "font-bold tabular-nums",
+                                cStyle.text
+                              )}
+                            >
                               {cat.name} ({toBengaliNumber(count)})
                             </span>
                           </React.Fragment>
                         );
                       })}
                       {list.categories.length > 4 && (
-                        <span className="text-slate-400 ml-1">
+                        <span className="text-slate-400 font-semibold">
                           +{toBengaliNumber(list.categories.length - 4)}
                         </span>
                       )}
@@ -478,21 +502,44 @@ const StudentLists: React.FC = () => {
 
                   {/* Progress Indicator */}
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-xs tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs tabular-nums">
                       <span className="font-semibold text-slate-700 dark:text-slate-200">
                         মোট {toBengaliNumber(totalItems)} জন ছাত্র
                       </span>
-                      <span className="text-slate-500 dark:text-slate-400">
-                        সম্পন্ন {toBengaliNumber(doneItems)}/{toBengaliNumber(totalItems)} ({toBengaliNumber(progressPct)}%)
+                      <span className="text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5">
+                        {summary.done > 0 && (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            সম্পন্ন {toBengaliNumber(summary.done)}
+                          </span>
+                        )}
+                        {summary.present > 0 && (
+                          <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                            উপস্থিত {toBengaliNumber(summary.present)}
+                          </span>
+                        )}
+                        {summary.absent > 0 && (
+                          <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                            অনুপস্থিত {toBengaliNumber(summary.absent)}
+                          </span>
+                        )}
+                        {summary.done === 0 &&
+                          summary.present === 0 &&
+                          summary.absent === 0 && (
+                            <span>
+                              চিহ্নিত {toBengaliNumber(checkedItems)}/
+                              {toBengaliNumber(totalItems)}
+                            </span>
+                          )}
+                        <span>({toBengaliNumber(progressPct)}%)</span>
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
                         className={clsx(
-                          "h-full rounded-full transition-all duration-300",
+                          "h-full rounded-full transition-all duration-300 bg-gradient-to-r",
                           progressPct === 100 && totalItems > 0
-                            ? "bg-emerald-500"
-                            : "bg-gradient-to-r from-[#0F5C7A] to-[#14B8A6]"
+                            ? "from-emerald-500 to-teal-500"
+                            : titleTheme.progressBar
                         )}
                         style={{ width: `${progressPct}%` }}
                       />

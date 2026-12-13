@@ -466,15 +466,37 @@ export const CreateEditListModal: React.FC<CreateEditListModalProps> = ({
                 {categories.length > 0 && (
                   <div className="space-y-2">
                     {categories.map((cat, idx) => {
-                      const colorStyle = getCategoryColorStyle(cat.color);
+                      const colorStyle = getCategoryColorStyle(cat.color, idx);
+                      const cycleColor = () => {
+                        const currIdx = CATEGORY_COLORS.findIndex(
+                          (c) => c.key === (cat.color || colorStyle.key)
+                        );
+                        const next =
+                          CATEGORY_COLORS[
+                            (currIdx + 1) % CATEGORY_COLORS.length
+                          ];
+                        setCategories((prev) =>
+                          prev.map((c) =>
+                            c.id === cat.id ? { ...c, color: next.key } : c
+                          )
+                        );
+                      };
                       return (
                         <div
                           key={cat.id}
-                          className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800"
+                          className={clsx(
+                            "flex items-center gap-2.5 p-2 rounded-xl border transition-colors",
+                            colorStyle.headerBg,
+                            colorStyle.border
+                          )}
                         >
-                          <span
+                          <button
+                            type="button"
+                            onClick={cycleColor}
+                            title="রং পরিবর্তন করতে ক্লিক করুন"
+                            aria-label="রং পরিবর্তন করুন"
                             className={clsx(
-                              "w-2.5 h-2.5 rounded-full shrink-0 ml-1",
+                              "w-5 h-5 rounded-full shrink-0 ml-1 ring-2 ring-white dark:ring-slate-900 shadow-xs cursor-pointer hover:scale-110 transition-transform",
                               colorStyle.dot
                             )}
                           />
@@ -486,13 +508,16 @@ export const CreateEditListModal: React.FC<CreateEditListModalProps> = ({
                               handleUpdateCategoryName(cat.id, e.target.value)
                             }
                             aria-label={`ক্যাটাগরি ${idx + 1}`}
-                            className="flex-1 bg-transparent text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                            className={clsx(
+                              "flex-1 bg-transparent text-sm font-bold outline-none",
+                              colorStyle.text
+                            )}
                           />
                           <button
                             type="button"
                             onClick={() => handleRemoveCategory(cat.id)}
                             aria-label="ক্যাটাগরি মুছুন"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-white/70 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

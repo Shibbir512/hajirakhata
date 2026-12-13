@@ -274,6 +274,7 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
         className: info.className,
         categoryId: targetCategoryId || undefined,
         isDone: false,
+        itemStatus: "pending",
         note: trimmedNote || undefined,
         addedAt: now,
       });
@@ -320,6 +321,7 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
       className: clsName,
       categoryId: targetCategoryId || undefined,
       isDone: false,
+      itemStatus: "pending",
       note: manualNote.trim().slice(0, 240) || undefined,
       addedAt: now,
     };
@@ -389,8 +391,8 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                     কোন ক্যাটাগরি / দলে যুক্ত করবেন?
                   </span>
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
-                    {list.categories.map((cat) => {
-                      const cStyle = getCategoryColorStyle(cat.color);
+                    {list.categories.map((cat, idx) => {
+                      const cStyle = getCategoryColorStyle(cat.color, idx);
                       const active = targetCategoryId === cat.id;
                       return (
                         <button
@@ -399,9 +401,7 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                           onClick={() => setTargetCategoryId(cat.id)}
                           className={clsx(
                             "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[36px]",
-                            active
-                              ? "bg-[#0F5C7A] text-white border-[#0F5C7A]"
-                              : "bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            active ? cStyle.tabActive : cStyle.tabInactive
                           )}
                         >
                           <span

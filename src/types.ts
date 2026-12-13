@@ -212,6 +212,8 @@ export interface StudentListCategory {
   color?: string;
 }
 
+export type StudentListItemStatus = 'pending' | 'done' | 'present' | 'absent';
+
 export interface StudentListItem {
   id: string;
   studentId?: string;
@@ -221,6 +223,7 @@ export interface StudentListItem {
   className?: string;
   categoryId?: string;
   isDone: boolean;
+  itemStatus?: StudentListItemStatus;
   doneAt?: number;
   note?: string;
   addedAt: number;

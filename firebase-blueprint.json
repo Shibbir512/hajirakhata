@@ -83,7 +83,7 @@
         "classNames": { "type": "array" },
         "date": { "type": "string", "maxLength": 32 },
         "categories": { "type": "array" },
-        "items": { "type": "array" },
+        "items": { "type": "array", "description": "Student entries with isDone and itemStatus (pending | done | present | absent)" },
         "status": { "type": "string", "enum": ["active", "completed"] },
         "createdByUid": { "type": "string", "maxLength": 128 },
         "createdByName": { "type": "string", "maxLength": 120 },

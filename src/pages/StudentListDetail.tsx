@@ -11,6 +11,9 @@ import {
   Plus,
   Search,
   Check,
+  CheckCheck,
+  UserCheck,
+  UserX,
   StickyNote,
   X,
   FolderPlus,
@@ -24,14 +27,24 @@ import { useAuth } from "../hooks/useAuth";
 import { useClasses } from "../hooks/useClasses";
 import { useStudents } from "../hooks/useStudents";
 import { useStudentLists } from "../hooks/useStudentLists";
-import { StudentListCategory, StudentListItem } from "../types";
+import {
+  StudentListCategory,
+  StudentListItem,
+  StudentListItemStatus,
+} from "../types";
 import { toBengaliNumber, toEnglishNumber } from "../utils/dateFormatter";
 import {
   CATEGORY_COLORS,
+  ITEM_STATUS_META,
   formatListDateBn,
   formatStudentListAsText,
   getCategoryColorStyle,
+  getDefaultCheckStatus,
+  getItemStatus,
+  getListStatusSummary,
+  getListTitleTheme,
   getScopeDisplayLabel,
+  isItemChecked,
 } from "../utils/studentListsUtils";
 import { CreateEditListModal } from "../components/student-lists/CreateEditListModal";
 import { AddStudentsToListModal } from "../components/student-lists/AddStudentsToListModal";
@@ -70,7 +83,9 @@ const StudentListDetail: React.FC = () => {
       (canEdit && list?.createdByUid === user?.uid));
 
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>("all");
-  const [itemStatusFilter, setItemStatusFilter] = useState<"all" | "pending" | "done">("all");
+  const [itemStatusFilter, setItemStatusFilter] = useState<
+    "all" | StudentListItemStatus
+  >("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Modals & inline controls
@@ -83,14 +98,17 @@ const StudentListDetail: React.FC = () => {
   const [editingNoteValue, setEditingNoteValue] = useState("");
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const totalCount = list?.items.length || 0;
-  const doneCount = useMemo(
-    () => (list?.items || []).filter((i) => i.isDone).length,
+  const statusSummary = useMemo(
+    () => getListStatusSummary(list?.items || []),
     [list?.items]
   );
-  const pendingCount = totalCount - doneCount;
-  const progressPct =
-    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const totalCount = statusSummary.total;
+  const doneCount = statusSummary.done;
+  const presentCount = statusSummary.present;
+  const absentCount = statusSummary.absent;
+  const pendingCount = statusSummary.pending;
+  const checkedCount = statusSummary.checked;
+  const progressPct = statusSummary.progressPct;
 
   const validCategoryIds = useMemo(
     () => new Set((list?.categories || []).map((c) => c.id)),
@@ -103,8 +121,8 @@ const StudentListDetail: React.FC = () => {
     const qEng = toEnglishNumber(q);
 
     return list.items.filter((item) => {
-      if (itemStatusFilter === "pending" && item.isDone) return false;
-      if (itemStatusFilter === "done" && !item.isDone) return false;
+      const st = getItemStatus(item);
+      if (itemStatusFilter !== "all" && st !== itemStatusFilter) return false;
 
       if (activeCategoryFilter === "__uncategorized__") {
         if (item.categoryId && validCategoryIds.has(item.categoryId)) return false;
@@ -133,8 +151,9 @@ const StudentListDetail: React.FC = () => {
           color: "teal",
           isCategory: false,
           items: filteredItems,
+          allItemIds: list.items.map((i) => i.id),
           totalInCat: list.items.length,
-          doneInCat: doneCount,
+          checkedInCat: checkedCount,
         },
       ];
     }
@@ -145,8 +164,9 @@ const StudentListDetail: React.FC = () => {
       color?: string;
       isCategory: boolean;
       items: StudentListItem[];
+      allItemIds: string[];
       totalInCat: number;
-      doneInCat: number;
+      checkedInCat: number;
     }> = [];
 
     list.categories.forEach((cat) => {
@@ -161,8 +181,9 @@ const StudentListDetail: React.FC = () => {
         color: cat.color,
         isCategory: true,
         items: visibleCatItems,
+        allItemIds: allCatItems.map((i) => i.id),
         totalInCat: allCatItems.length,
-        doneInCat: allCatItems.filter((i) => i.isDone).length,
+        checkedInCat: allCatItems.filter((i) => isItemChecked(i)).length,
       });
     });
 
@@ -182,27 +203,86 @@ const StudentListDetail: React.FC = () => {
         color: "amber",
         isCategory: false,
         items: visibleUncategorized,
+        allItemIds: allUncategorized.map((i) => i.id),
         totalInCat: allUncategorized.length,
-        doneInCat: allUncategorized.filter((i) => i.isDone).length,
+        checkedInCat: allUncategorized.filter((i) => isItemChecked(i)).length,
       });
     }
 
     return sections;
-  }, [list, filteredItems, activeCategoryFilter, validCategoryIds, doneCount]);
+  }, [list, filteredItems, activeCategoryFilter, validCategoryIds, checkedCount]);
 
   // Actions
-  const handleToggleItemDone = async (itemId: string) => {
+  const handleSetItemStatus = async (
+    itemId: string,
+    targetStatus: StudentListItemStatus
+  ) => {
     if (!list || !canEdit) return;
+    const nextItems = list.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const currentStatus = getItemStatus(item);
+      const resolvedStatus: StudentListItemStatus =
+        currentStatus === targetStatus && targetStatus !== "pending"
+          ? "pending"
+          : targetStatus;
+      const checked = resolvedStatus === "done" || resolvedStatus === "present";
+      return {
+        ...item,
+        itemStatus: resolvedStatus,
+        isDone: checked,
+        doneAt: checked ? Date.now() : undefined,
+      };
+    });
+    await updateListItems(list.id, nextItems);
+  };
+
+  const handleToggleItemCheck = async (itemId: string) => {
+    if (!list || !canEdit) return;
+    const defaultStatus = getDefaultCheckStatus(list.listType);
+    const nextItems = list.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const currentlyChecked = isItemChecked(item);
+      const nextStatus: StudentListItemStatus = currentlyChecked
+        ? "pending"
+        : defaultStatus;
+      return {
+        ...item,
+        itemStatus: nextStatus,
+        isDone: !currentlyChecked,
+        doneAt: !currentlyChecked ? Date.now() : undefined,
+      };
+    });
+    await updateListItems(list.id, nextItems);
+  };
+
+  const handleBulkSectionStatus = async (
+    itemIds: string[],
+    targetStatus: StudentListItemStatus
+  ) => {
+    if (!list || !canEdit || itemIds.length === 0) return;
+    const idSet = new Set(itemIds);
+    const checked = targetStatus === "done" || targetStatus === "present";
+    const now = Date.now();
     const nextItems = list.items.map((item) =>
-      item.id === itemId
+      idSet.has(item.id)
         ? {
             ...item,
-            isDone: !item.isDone,
-            doneAt: !item.isDone ? Date.now() : undefined,
+            itemStatus: targetStatus,
+            isDone: checked,
+            doneAt: checked ? now : undefined,
           }
         : item
     );
-    await updateListItems(list.id, nextItems);
+    const ok = await updateListItems(list.id, nextItems);
+    if (ok) {
+      if (targetStatus === "pending") {
+        toast.success("এই অংশের সকল স্ট্যাটাস রিসেট করা হয়েছে।");
+      } else {
+        toast.success(
+          `সকলকে "${ITEM_STATUS_META[targetStatus].label}" হিসেবে চিহ্নিত করা হয়েছে।`
+        );
+      }
+    }
   };
 
   const handleSaveItemNote = async (itemId: string) => {
@@ -327,6 +407,7 @@ const StudentListDetail: React.FC = () => {
   }
 
   const isCompleted = list.status === "completed";
+  const titleTheme = getListTitleTheme(list.listType, list.id);
 
   return (
     <div className="space-y-5 pb-10">
@@ -345,8 +426,23 @@ const StudentListDetail: React.FC = () => {
             <span>
               <strong>মোট ছাত্র:</strong> {toBengaliNumber(totalCount)} জন
             </span>
+            {doneCount > 0 && (
+              <span>
+                <strong>সম্পন্ন:</strong> {toBengaliNumber(doneCount)} জন
+              </span>
+            )}
+            {presentCount > 0 && (
+              <span>
+                <strong>উপস্থিত:</strong> {toBengaliNumber(presentCount)} জন
+              </span>
+            )}
+            {absentCount > 0 && (
+              <span>
+                <strong>অনুপস্থিত:</strong> {toBengaliNumber(absentCount)} জন
+              </span>
+            )}
             <span>
-              <strong>সম্পন্ন:</strong> {toBengaliNumber(doneCount)} জন
+              <strong>বাকি:</strong> {toBengaliNumber(pendingCount)} জন
             </span>
           </div>
           {list.description && (
@@ -432,7 +528,7 @@ const StudentListDetail: React.FC = () => {
                       {item.note || ""}
                     </td>
                     <td className="border border-black px-2 py-1.5 text-center">
-                      {item.isDone ? "✓ সম্পন্ন" : "☐ বাকি"}
+                      {ITEM_STATUS_META[getItemStatus(item)].printLabel}
                     </td>
                   </tr>
                 ))}
@@ -455,10 +551,19 @@ const StudentListDetail: React.FC = () => {
       {/* INTERACTIVE SCREEN VIEW */}
       <div className="print:hidden space-y-5">
         {/* Top Summary & Action Card */}
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+        <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <div
+            className={clsx("h-1.5 w-full bg-gradient-to-r", titleTheme.topBar)}
+          />
+          <div className="p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+              <h1
+                className={clsx(
+                  "text-xl sm:text-2xl font-extrabold tracking-tight leading-snug",
+                  titleTheme.detailTitleText
+                )}
+              >
                 {list.title}
               </h1>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
@@ -578,19 +683,32 @@ const StudentListDetail: React.FC = () => {
             </div>
           </div>
 
-          {/* Progress Bar */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+          {/* Progress Bar & Status Breakdown */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm tabular-nums">
-              <span className="font-bold text-slate-800 dark:text-slate-100">
-                মোট {toBengaliNumber(totalCount)} জন · সম্পন্ন{" "}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-slate-800 dark:text-slate-100">
+                <span>মোট {toBengaliNumber(totalCount)} জন</span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                 <span className="text-emerald-600 dark:text-emerald-400">
-                  {toBengaliNumber(doneCount)}
-                </span>{" "}
-                · বাকি{" "}
-                <span className="text-amber-600 dark:text-amber-400">
-                  {toBengaliNumber(pendingCount)}
+                  সম্পন্ন {toBengaliNumber(doneCount)}
                 </span>
-              </span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="text-sky-600 dark:text-sky-400">
+                  উপস্থিত {toBengaliNumber(presentCount)}
+                </span>
+                {absentCount > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                    <span className="text-rose-600 dark:text-rose-400">
+                      অনুপস্থিত {toBengaliNumber(absentCount)}
+                    </span>
+                  </>
+                )}
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="text-amber-600 dark:text-amber-400">
+                  বাকি {toBengaliNumber(pendingCount)}
+                </span>
+              </div>
               <span className="font-extrabold text-[#0F5C7A] dark:text-teal-300">
                 {toBengaliNumber(progressPct)}%
               </span>
@@ -598,14 +716,15 @@ const StudentListDetail: React.FC = () => {
             <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className={clsx(
-                  "h-full rounded-full transition-all duration-300",
+                  "h-full rounded-full transition-all duration-300 bg-gradient-to-r",
                   progressPct === 100 && totalCount > 0
-                    ? "bg-emerald-500"
-                    : "bg-gradient-to-r from-[#0F5C7A] to-[#14B8A6]"
+                    ? "from-emerald-500 to-teal-500"
+                    : titleTheme.progressBar
                 )}
                 style={{ width: `${progressPct}%` }}
               />
             </div>
+          </div>
           </div>
         </div>
 
@@ -626,9 +745,9 @@ const StudentListDetail: React.FC = () => {
               সব ({toBengaliNumber(totalCount)})
             </button>
 
-            {list.categories.map((cat) => {
+            {list.categories.map((cat, idx) => {
               const count = list.items.filter((i) => i.categoryId === cat.id).length;
-              const cStyle = getCategoryColorStyle(cat.color);
+              const cStyle = getCategoryColorStyle(cat.color, idx);
               const active = activeCategoryFilter === cat.id;
               return (
                 <button
@@ -637,9 +756,7 @@ const StudentListDetail: React.FC = () => {
                   onClick={() => setActiveCategoryFilter(cat.id)}
                   className={clsx(
                     "inline-flex items-center gap-1.5 px-3.5 h-[38px] rounded-xl text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer tabular-nums",
-                    active
-                      ? "bg-[#0F5C7A] text-white border-[#0F5C7A]"
-                      : "bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    active ? cStyle.tabActive : cStyle.tabInactive
                   )}
                 >
                   <span
@@ -715,12 +832,14 @@ const StudentListDetail: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shrink-0">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 overflow-x-auto scrollbar-hide shrink-0">
               {(
                 [
-                  { id: "all", label: `সব (${toBengaliNumber(totalCount)})` },
-                  { id: "pending", label: `বাকি (${toBengaliNumber(pendingCount)})` },
-                  { id: "done", label: `সম্পন্ন (${toBengaliNumber(doneCount)})` },
+                  { id: "all", label: `সব (${toBengaliNumber(totalCount)})`, activeCls: "bg-white dark:bg-slate-800 text-[#0F5C7A] dark:text-teal-300 shadow-xs" },
+                  { id: "done", label: `সম্পন্ন (${toBengaliNumber(doneCount)})`, activeCls: "bg-emerald-600 text-white shadow-xs" },
+                  { id: "present", label: `উপস্থিত (${toBengaliNumber(presentCount)})`, activeCls: "bg-sky-600 text-white shadow-xs" },
+                  { id: "pending", label: `বাকি (${toBengaliNumber(pendingCount)})`, activeCls: "bg-amber-500 text-white shadow-xs" },
+                  { id: "absent", label: `অনুপস্থিত (${toBengaliNumber(absentCount)})`, activeCls: "bg-rose-600 text-white shadow-xs" },
                 ] as const
               ).map((st) => (
                 <button
@@ -728,10 +847,10 @@ const StudentListDetail: React.FC = () => {
                   type="button"
                   onClick={() => setItemStatusFilter(st.id)}
                   className={clsx(
-                    "flex-1 sm:flex-initial px-3 h-[34px] rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums",
+                    "px-2.5 sm:px-3 h-[34px] rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap tabular-nums shrink-0",
                     itemStatusFilter === st.id
-                      ? "bg-white dark:bg-slate-800 text-[#0F5C7A] dark:text-teal-300 shadow-xs"
-                      : "text-slate-600 dark:text-slate-400"
+                      ? st.activeCls
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   )}
                 >
                   {st.label}
@@ -771,35 +890,97 @@ const StudentListDetail: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            {groupedSections.map((section) => {
-              const colorStyle = getCategoryColorStyle(section.color);
+            {groupedSections.map((section, secIdx) => {
+              const colorStyle = getCategoryColorStyle(section.color, secIdx);
               return (
                 <div
                   key={section.id}
-                  className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden"
+                  className={clsx(
+                    "bg-white dark:bg-[#111C2E] rounded-2xl border overflow-hidden",
+                    section.isCategory
+                      ? colorStyle.cardBorder
+                      : "border-slate-200/80 dark:border-slate-800"
+                  )}
                 >
                   {/* Section Header */}
-                  <div className="px-4 sm:px-5 py-3.5 bg-slate-50/75 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div
+                    className={clsx(
+                      "px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-3",
+                      section.isCategory
+                        ? clsx(colorStyle.headerBg, colorStyle.border)
+                        : "bg-slate-50/75 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800"
+                    )}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {section.isCategory && (
                         <span
                           className={clsx(
-                            "w-2.5 h-2.5 rounded-full shrink-0",
+                            "w-3 h-3 rounded-full shrink-0",
                             colorStyle.dot
                           )}
                         />
                       )}
-                      <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                      <h2
+                        className={clsx(
+                          "text-sm sm:text-[15.5px] font-extrabold truncate",
+                          section.isCategory
+                            ? colorStyle.text
+                            : "text-slate-900 dark:text-white"
+                        )}
+                      >
                         {section.name}
                       </h2>
-                      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                        · {toBengaliNumber(section.doneInCat)}/
-                        {toBengaliNumber(section.totalInCat)} সম্পন্ন
+                      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap font-semibold">
+                        · {toBengaliNumber(section.checkedInCat)}/
+                        {toBengaliNumber(section.totalInCat)} চিহ্নিত
                       </span>
                     </div>
 
                     {canEdit && (
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {section.totalInCat > 0 && (() => {
+                          const allChecked =
+                            section.checkedInCat === section.totalInCat;
+                          const defaultBulkStatus = getDefaultCheckStatus(
+                            list.listType
+                          );
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleBulkSectionStatus(
+                                  section.allItemIds,
+                                  allChecked ? "pending" : defaultBulkStatus
+                                )
+                              }
+                              title={
+                                allChecked
+                                  ? "সকল স্ট্যাটাস রিসেট করুন"
+                                  : `সবাইকে ${ITEM_STATUS_META[defaultBulkStatus].label} চিহ্নিত করুন`
+                              }
+                              className={clsx(
+                                "h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap",
+                                allChecked
+                                  ? "bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400 hover:text-amber-600"
+                                  : "bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60"
+                              )}
+                            >
+                              {allChecked ? (
+                                <>
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">রিসেট</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCheck className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">
+                                    সবাই {ITEM_STATUS_META[defaultBulkStatus].label}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => {
@@ -808,7 +989,12 @@ const StudentListDetail: React.FC = () => {
                             );
                             setIsAddModalOpen(true);
                           }}
-                          className="h-[34px] px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0F5C7A] dark:text-teal-300 hover:border-[#0F5C7A] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                          className={clsx(
+                            "h-[34px] px-3 rounded-lg bg-white dark:bg-slate-900/90 border text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap",
+                            section.isCategory
+                              ? clsx(colorStyle.border, colorStyle.text)
+                              : "border-slate-200 dark:border-slate-700 text-[#0F5C7A] dark:text-teal-300 hover:border-[#0F5C7A]"
+                          )}
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>ছাত্র</span>
@@ -845,61 +1031,84 @@ const StudentListDetail: React.FC = () => {
                     <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
                       {section.items.map((item, idx) => {
                         const isEditingThisNote = editingNoteItemId === item.id;
+                        const itemStatus = getItemStatus(item);
+                        const statusMeta = ITEM_STATUS_META[itemStatus];
+                        const checked =
+                          itemStatus === "done" || itemStatus === "present";
+
                         return (
                           <div
                             key={item.id}
                             className={clsx(
-                              "px-4 sm:px-5 py-3 transition-colors",
-                              item.isDone &&
-                                "bg-emerald-50/35 dark:bg-emerald-950/10"
+                              "px-4 sm:px-5 py-3.5 transition-colors",
+                              statusMeta.rowBgClass
                             )}
                           >
-                            <div className="flex items-start sm:items-center justify-between gap-3">
-                              {/* Left: Checkbox + Student Info */}
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                              {/* Left: Quick Checkmark + Student Info */}
                               <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                                 <button
                                   type="button"
                                   disabled={!canEdit}
-                                  onClick={() => handleToggleItemDone(item.id)}
-                                  aria-label={
-                                    item.isDone
-                                      ? "অসম্পন্ন হিসেবে চিহ্নিত করুন"
-                                      : "সম্পন্ন হিসেবে চিহ্নিত করুন"
+                                  onClick={() => handleToggleItemCheck(item.id)}
+                                  title={
+                                    checked
+                                      ? "টিকমার্ক সরিয়ে বাকি করুন"
+                                      : `${ITEM_STATUS_META[getDefaultCheckStatus(list.listType)].label} হিসেবে টিক দিন`
                                   }
-                                  className="min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-default"
+                                  aria-label={
+                                    checked
+                                      ? "টিকমার্ক সরান"
+                                      : "সম্পন্ন বা উপস্থিত হিসেবে টিক দিন"
+                                  }
+                                  className="min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-default group/chk"
                                 >
                                   <span
                                     className={clsx(
-                                      "w-6 h-6 rounded-lg border flex items-center justify-center transition-all",
-                                      item.isDone
-                                        ? "bg-emerald-500 border-emerald-500 text-white"
-                                        : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:border-[#0F5C7A]"
+                                      "w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-all",
+                                      statusMeta.checkboxClass
                                     )}
                                   >
-                                    {item.isDone && (
-                                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                    {checked ? (
+                                      <Check className="w-4 h-4 stroke-[3]" />
+                                    ) : itemStatus === "absent" ? (
+                                      <X className="w-4 h-4 stroke-[3]" />
+                                    ) : (
+                                      <Check className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 opacity-0 group-hover/chk:opacity-100 transition-opacity" />
                                     )}
                                   </span>
                                 </button>
 
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex items-baseline gap-2 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                                     <span className="text-xs font-bold text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
                                       {toBengaliNumber(idx + 1)}.
                                     </span>
                                     <p
                                       className={clsx(
                                         "text-sm sm:text-[15px] font-bold truncate",
-                                        item.isDone
-                                          ? "line-through text-slate-400 dark:text-slate-500"
-                                          : "text-slate-900 dark:text-slate-100"
+                                        itemStatus === "done"
+                                          ? "text-emerald-900 dark:text-emerald-100"
+                                          : itemStatus === "present"
+                                            ? "text-sky-900 dark:text-sky-100"
+                                            : itemStatus === "absent"
+                                              ? "text-rose-800 dark:text-rose-200"
+                                              : "text-slate-900 dark:text-slate-100"
                                       )}
                                     >
                                       {item.studentName}
                                     </p>
+                                    <span
+                                      className={clsx(
+                                        "inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold leading-none shrink-0",
+                                        statusMeta.badgeClass
+                                      )}
+                                    >
+                                      {statusMeta.label}
+                                    </span>
                                   </div>
 
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                                     {item.roll !== undefined && (
                                       <span>রোল {toBengaliNumber(item.roll)}</span>
                                     )}
@@ -921,66 +1130,139 @@ const StudentListDetail: React.FC = () => {
                                 </div>
                               </div>
 
-                              {/* Right: Category Switcher, Note, Remove */}
+                              {/* Right: 1-Tap Status Controls + Category, Note, Remove */}
                               {canEdit && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {list.categories.length > 0 && (
-                                    <select
-                                      value={
-                                        item.categoryId &&
-                                        validCategoryIds.has(item.categoryId)
-                                          ? item.categoryId
-                                          : ""
+                                <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 pl-9 md:pl-0 shrink-0">
+                                  {/* Quick Status Update Buttons */}
+                                  <div
+                                    className="inline-flex items-center gap-1"
+                                    role="group"
+                                    aria-label="ছাত্রের স্ট্যাটাস আপডেট"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSetItemStatus(item.id, "done")
                                       }
-                                      onChange={(e) =>
-                                        handleMoveItemCategory(
-                                          item.id,
-                                          e.target.value
-                                        )
+                                      title={
+                                        itemStatus === "done"
+                                          ? "সম্পন্ন সরিয়ে বাকি করুন"
+                                          : "কাজ সম্পন্ন হিসেবে চিহ্নিত করুন"
                                       }
-                                      aria-label="ক্যাটাগরি পরিবর্তন"
-                                      className="h-[34px] max-w-[115px] sm:max-w-[140px] px-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[#0F5C7A] cursor-pointer truncate"
+                                      className={clsx(
+                                        "h-[34px] px-2.5 rounded-lg border text-[11.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap",
+                                        itemStatus === "done"
+                                          ? ITEM_STATUS_META.done.activeBtnClass
+                                          : ITEM_STATUS_META.done.inactiveBtnClass
+                                      )}
                                     >
-                                      <option value="">ক্যাটাগরি নেই</option>
-                                      {list.categories.map((cat) => (
-                                        <option key={cat.id} value={cat.id}>
-                                          {cat.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  )}
+                                      <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+                                      <span>সম্পন্ন</span>
+                                    </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (isEditingThisNote) {
-                                        setEditingNoteItemId(null);
-                                      } else {
-                                        setEditingNoteItemId(item.id);
-                                        setEditingNoteValue(item.note || "");
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSetItemStatus(item.id, "present")
                                       }
-                                    }}
-                                    title="নোট যোগ বা সম্পাদনা করুন"
-                                    aria-label="নোট সম্পাদনা"
-                                    className={clsx(
-                                      "w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer",
-                                      item.note || isEditingThisNote
-                                        ? "text-[#0F5C7A] dark:text-teal-300 bg-[#0F5C7A]/8 dark:bg-teal-500/15"
-                                        : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                    )}
-                                  >
-                                    <StickyNote className="w-4 h-4" />
-                                  </button>
+                                      title={
+                                        itemStatus === "present"
+                                          ? "উপস্থিত সরিয়ে বাকি করুন"
+                                          : "উপস্থিত হিসেবে চিহ্নিত করুন"
+                                      }
+                                      className={clsx(
+                                        "h-[34px] px-2.5 rounded-lg border text-[11.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap",
+                                        itemStatus === "present"
+                                          ? ITEM_STATUS_META.present.activeBtnClass
+                                          : ITEM_STATUS_META.present.inactiveBtnClass
+                                      )}
+                                    >
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      <span>উপস্থিত</span>
+                                    </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveItem(item.id)}
-                                    title="তালিকা থেকে সরান"
-                                    aria-label="সরান"
-                                    className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                                  >
-                                    <X className="w-4 h-4" />
-                                  </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSetItemStatus(item.id, "absent")
+                                      }
+                                      title={
+                                        itemStatus === "absent"
+                                          ? "অনুপস্থিত সরিয়ে বাকি করুন"
+                                          : "অনুপস্থিত হিসেবে চিহ্নিত করুন"
+                                      }
+                                      className={clsx(
+                                        "h-[34px] px-2.5 rounded-lg border text-[11.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap",
+                                        itemStatus === "absent"
+                                          ? ITEM_STATUS_META.absent.activeBtnClass
+                                          : ITEM_STATUS_META.absent.inactiveBtnClass
+                                      )}
+                                    >
+                                      <UserX className="w-3.5 h-3.5" />
+                                      <span>অনুপস্থিত</span>
+                                    </button>
+                                  </div>
+
+                                  {/* Secondary Row Controls */}
+                                  <div className="flex items-center gap-1">
+                                    {list.categories.length > 0 && (
+                                      <select
+                                        value={
+                                          item.categoryId &&
+                                          validCategoryIds.has(item.categoryId)
+                                            ? item.categoryId
+                                            : ""
+                                        }
+                                        onChange={(e) =>
+                                          handleMoveItemCategory(
+                                            item.id,
+                                            e.target.value
+                                          )
+                                        }
+                                        aria-label="ক্যাটাগরি পরিবর্তন"
+                                        className="h-[34px] max-w-[110px] sm:max-w-[130px] px-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[#0F5C7A] cursor-pointer truncate"
+                                      >
+                                        <option value="">ক্যাটাগরি নেই</option>
+                                        {list.categories.map((cat) => (
+                                          <option key={cat.id} value={cat.id}>
+                                            {cat.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isEditingThisNote) {
+                                          setEditingNoteItemId(null);
+                                        } else {
+                                          setEditingNoteItemId(item.id);
+                                          setEditingNoteValue(item.note || "");
+                                        }
+                                      }}
+                                      title="নোট যোগ বা সম্পাদনা করুন"
+                                      aria-label="নোট সম্পাদনা"
+                                      className={clsx(
+                                        "w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer",
+                                        item.note || isEditingThisNote
+                                          ? "text-[#0F5C7A] dark:text-teal-300 bg-[#0F5C7A]/8 dark:bg-teal-500/15"
+                                          : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                      )}
+                                    >
+                                      <StickyNote className="w-4 h-4" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveItem(item.id)}
+                                      title="তালিকা থেকে সরান"
+                                      aria-label="সরান"
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                                    >
+                                      <X className="w-4 h-4" />
+                                    </button>
+                                  </div>
                                 </div>
                               )}
                             </div>

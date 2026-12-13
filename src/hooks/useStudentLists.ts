@@ -20,6 +20,7 @@ import {
   StudentList,
   StudentListCategory,
   StudentListItem,
+  StudentListItemStatus,
   StudentListScope,
   StudentListType,
   AttendanceStatus,
@@ -31,6 +32,12 @@ const MAX_DESC_LEN = 600;
 const MAX_CATEGORIES = 30;
 const MAX_ITEMS = 300;
 const MAX_CLASSES = 60;
+const VALID_ITEM_STATUSES: StudentListItemStatus[] = [
+  "pending",
+  "done",
+  "present",
+  "absent",
+];
 
 function sanitizeCategories(categories: StudentListCategory[]): StudentListCategory[] {
   return categories
@@ -45,10 +52,18 @@ function sanitizeCategories(categories: StudentListCategory[]): StudentListCateg
 
 function sanitizeItems(items: StudentListItem[]): StudentListItem[] {
   return items.slice(0, MAX_ITEMS).map((item) => {
+    const resolvedStatus: StudentListItemStatus =
+      item.itemStatus && VALID_ITEM_STATUSES.includes(item.itemStatus)
+        ? item.itemStatus
+        : item.isDone
+          ? "done"
+          : "pending";
+
     const clean: StudentListItem = {
       id: String(item.id).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || `item_${Date.now()}`,
       studentName: String(item.studentName || "").trim().slice(0, 120),
-      isDone: Boolean(item.isDone),
+      isDone: resolvedStatus === "done" || resolvedStatus === "present",
+      itemStatus: resolvedStatus,
       addedAt: typeof item.addedAt === "number" ? item.addedAt : Date.now(),
     };
     if (item.studentId) clean.studentId = String(item.studentId).slice(0, 128);
@@ -305,6 +320,7 @@ export const useStudentLists = (orgId: string | null, user: any) => {
         ...item,
         id: `item_${Date.now()}_${idx}`,
         isDone: false,
+        itemStatus: "pending",
         doneAt: undefined,
         addedAt: Date.now(),
       }));
