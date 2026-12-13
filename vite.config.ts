@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallbackDenylist: [/^\/api\//, /^\/ota\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/ota\//, /^\/sitemap\.xml$/, /^\/robots\.txt$/],
         },
         manifest: {
           id: "/",
