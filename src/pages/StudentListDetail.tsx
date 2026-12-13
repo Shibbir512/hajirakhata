@@ -40,6 +40,7 @@ import {
   formatStudentListAsText,
   getCategoryColorStyle,
   getDefaultCheckStatus,
+  getDefaultInitialItemStatus,
   getItemStatus,
   getListStatusSummary,
   getListTitleTheme,
@@ -62,7 +63,8 @@ const StudentListDetail: React.FC = () => {
     updateListItems,
     toggleListStatus,
     deleteList,
-    fetchTodayAbsentStudents,
+    fetchAbsentStudentsByDate,
+    fetchRecentAttendanceDates,
   } = useStudentLists(orgId, user);
 
   const list = useMemo(
@@ -239,11 +241,12 @@ const StudentListDetail: React.FC = () => {
   const handleToggleItemCheck = async (itemId: string) => {
     if (!list || !canEdit) return;
     const defaultStatus = getDefaultCheckStatus(list.listType);
+    const defaultUncheckedStatus = getDefaultInitialItemStatus(list.listType);
     const nextItems = list.items.map((item) => {
       if (item.id !== itemId) return item;
       const currentlyChecked = isItemChecked(item);
       const nextStatus: StudentListItemStatus = currentlyChecked
-        ? "pending"
+        ? defaultUncheckedStatus
         : defaultStatus;
       return {
         ...item,
@@ -262,6 +265,7 @@ const StudentListDetail: React.FC = () => {
     if (!list || !canEdit || itemIds.length === 0) return;
     const idSet = new Set(itemIds);
     const checked = targetStatus === "done" || targetStatus === "present";
+    const defaultInitialStatus = getDefaultInitialItemStatus(list.listType);
     const now = Date.now();
     const nextItems = list.items.map((item) =>
       idSet.has(item.id)
@@ -275,7 +279,7 @@ const StudentListDetail: React.FC = () => {
     );
     const ok = await updateListItems(list.id, nextItems);
     if (ok) {
-      if (targetStatus === "pending") {
+      if (targetStatus === defaultInitialStatus) {
         toast.success("এই অংশের সকল স্ট্যাটাস রিসেট করা হয়েছে।");
       } else {
         toast.success(
@@ -944,13 +948,18 @@ const StudentListDetail: React.FC = () => {
                           const defaultBulkStatus = getDefaultCheckStatus(
                             list.listType
                           );
+                          const defaultResetStatus = getDefaultInitialItemStatus(
+                            list.listType
+                          );
                           return (
                             <button
                               type="button"
                               onClick={() =>
                                 handleBulkSectionStatus(
                                   section.allItemIds,
-                                  allChecked ? "pending" : defaultBulkStatus
+                                  allChecked
+                                    ? defaultResetStatus
+                                    : defaultBulkStatus
                                 )
                               }
                               title={
@@ -1053,7 +1062,10 @@ const StudentListDetail: React.FC = () => {
                                   onClick={() => handleToggleItemCheck(item.id)}
                                   title={
                                     checked
-                                      ? "টিকমার্ক সরিয়ে বাকি করুন"
+                                      ? getDefaultInitialItemStatus(list.listType) ===
+                                        "absent"
+                                        ? "টিকমার্ক সরিয়ে অনুপস্থিত করুন"
+                                        : "টিকমার্ক সরিয়ে বাকি করুন"
                                       : `${ITEM_STATUS_META[getDefaultCheckStatus(list.listType)].label} হিসেবে টিক দিন`
                                   }
                                   aria-label={
@@ -1322,7 +1334,10 @@ const StudentListDetail: React.FC = () => {
         classes={classes}
         studentsByClass={students}
         defaultCategoryId={addModalDefaultCatId}
-        onFetchTodayAbsent={() => fetchTodayAbsentStudents(classes, students)}
+        onFetchAbsentByDate={(dateStr) =>
+          fetchAbsentStudentsByDate(dateStr, classes, students)
+        }
+        onFetchRecentAttendanceDates={fetchRecentAttendanceDates}
         onAddItems={async (newItems, metaUpdate) => {
           const ok = await updateListItems(
             list.id,

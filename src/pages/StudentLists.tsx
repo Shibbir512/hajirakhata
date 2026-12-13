@@ -209,85 +209,94 @@ const StudentLists: React.FC = () => {
         )}
       </div>
 
-      {/* Compact 3-Card Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+      {/* Glassy 3-Card Summary Strip (Matching Main Dashboard) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white/80 dark:bg-[#111C2E]/85 backdrop-blur-lg rounded-[20px] p-[18px] flex items-center gap-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.28)] border border-white/90 dark:border-slate-700/60 ring-1 ring-slate-200/75 dark:ring-slate-800/80 hover:ring-teal-300/80 dark:hover:ring-teal-500/40 hover:shadow-[0_10px_26px_rgba(15,92,122,0.10)] transition-all duration-200">
+          <div className="w-[46px] h-[46px] rounded-2xl bg-[#14B8A6]/12 dark:bg-teal-500/18 text-[#0F766E] dark:text-teal-300 flex items-center justify-center shrink-0 shadow-xs">
+            <ListChecks className="w-6 h-6" strokeWidth={2} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-bold text-[#0F5C7A] dark:text-teal-300 truncate">
               সক্রিয় লিস্ট
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-[#0F5C7A]/10 dark:bg-teal-500/15 text-[#0F5C7A] dark:text-teal-300 flex items-center justify-center">
-              <ListChecks className="w-4 h-4" />
+            </p>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <p className="text-[28px] font-extrabold leading-tight text-[#0D9488] dark:text-teal-300 tabular-nums">
+                {toBengaliNumber(stats.activeCount)}
+              </p>
+              <span className="text-xs font-semibold text-teal-600/85 dark:text-teal-400/85">
+                টি চলমান
+              </span>
             </div>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {toBengaliNumber(stats.activeCount)}
-            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 ml-1.5">
-              টি চলমান
-            </span>
-          </p>
         </div>
 
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <div className="bg-white/80 dark:bg-[#111C2E]/85 backdrop-blur-lg rounded-[20px] p-[18px] flex items-center gap-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.28)] border border-white/90 dark:border-slate-700/60 ring-1 ring-slate-200/75 dark:ring-slate-800/80 hover:ring-blue-300/80 dark:hover:ring-sky-500/40 hover:shadow-[0_10px_26px_rgba(37,99,235,0.10)] transition-all duration-200">
+          <div className="w-[46px] h-[46px] rounded-2xl bg-[#3B82F6]/12 dark:bg-sky-500/18 text-[#2563EB] dark:text-sky-400 flex items-center justify-center shrink-0 shadow-xs">
+            <Users className="w-6 h-6" strokeWidth={2} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-bold text-[#1D4ED8] dark:text-sky-300 truncate">
               সক্রিয় লিস্টে মোট ছাত্র
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-              <Users className="w-4 h-4" />
+            </p>
+            <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+              <p className="text-[28px] font-extrabold leading-tight text-[#2158D7] dark:text-sky-400 tabular-nums">
+                {toBengaliNumber(stats.totalActiveStudents)}
+              </p>
+              <span className="text-xs font-semibold text-blue-600/85 dark:text-sky-400/85 tabular-nums">
+                জন · {toBengaliNumber(stats.totalDoneItems)} সম্পন্ন
+              </span>
             </div>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {toBengaliNumber(stats.totalActiveStudents)}
-            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 ml-1.5">
-              জন · {toBengaliNumber(stats.totalDoneItems)} সম্পন্ন
-            </span>
-          </p>
         </div>
 
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <div className="bg-white/80 dark:bg-[#111C2E]/85 backdrop-blur-lg rounded-[20px] p-[18px] flex items-center gap-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.28)] border border-white/90 dark:border-slate-700/60 ring-1 ring-slate-200/75 dark:ring-slate-800/80 hover:ring-emerald-300/80 dark:hover:ring-emerald-500/40 hover:shadow-[0_10px_26px_rgba(16,185,129,0.10)] transition-all duration-200">
+          <div className="w-[46px] h-[46px] rounded-2xl bg-[#22C55E]/12 dark:bg-emerald-500/18 text-[#0FB063] dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-xs">
+            <ClipboardCheck className="w-6 h-6" strokeWidth={2} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-bold text-[#047857] dark:text-emerald-300 truncate">
               সম্পন্নকৃত লিস্ট
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <ClipboardCheck className="w-4 h-4" />
+            </p>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <p className="text-[28px] font-extrabold leading-tight text-[#0FB063] dark:text-emerald-400 tabular-nums">
+                {toBengaliNumber(stats.completedCount)}
+              </p>
+              <span className="text-xs font-semibold text-emerald-600/85 dark:text-emerald-400/85">
+                টি আর্কাইভ
+              </span>
             </div>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {toBengaliNumber(stats.completedCount)}
-            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 ml-1.5">
-              টি আর্কাইভ
-            </span>
-          </p>
         </div>
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="bg-white dark:bg-[#111C2E] rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
-        {/* Segmented Status Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shrink-0">
+      <div className="bg-white/80 dark:bg-[#111C2E]/85 backdrop-blur-lg rounded-[20px] p-3.5 sm:p-4 border border-white/90 dark:border-slate-700/60 ring-1 ring-slate-200/75 dark:ring-slate-800/80 shadow-[0_6px_20px_rgba(15,23,42,0.05)] flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+        {/* Large Teal Button-Style Status Tabs */}
+        <div className="flex items-center gap-2 shrink-0">
           {(
             [
               { id: "active", label: "সক্রিয়" },
               { id: "completed", label: "সম্পন্ন" },
               { id: "all", label: "সবগুলো" },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={clsx(
-                "flex-1 sm:flex-initial px-4 h-[38px] rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
-                statusFilter === tab.id
-                  ? "bg-white dark:bg-slate-800 text-[#0F5C7A] dark:text-teal-300 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ).map((tab) => {
+            const isActive = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={clsx(
+                  "flex-1 sm:flex-initial h-[44px] px-5 sm:px-6 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer whitespace-nowrap flex items-center justify-center active:scale-[0.98]",
+                  isActive
+                    ? "bg-gradient-to-r from-[#0F5C7A] to-[#14B8A6] text-white shadow-[0_4px_12px_rgba(20,184,166,0.28)] border border-transparent"
+                    : "bg-teal-50/90 dark:bg-teal-950/40 text-[#0F5C7A] dark:text-teal-300 border border-teal-200/90 dark:border-teal-800/60 hover:bg-teal-100/90 dark:hover:bg-teal-900/55 hover:border-teal-300 dark:hover:border-teal-700"
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Class Filter */}
@@ -298,20 +307,21 @@ const StudentLists: React.FC = () => {
             options={classFilterOptions}
             allOptionLabel="সকল জামাত"
             placeholder="সকল জামাত"
-            size="sm"
+            size="md"
+            buttonClassName="h-[44px]"
             title="জামাত অনুযায়ী ফিল্টার"
           />
         </div>
 
         {/* Live Search */}
         <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-teal-600/70 dark:text-teal-400/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="লিস্ট, ক্যাটাগরি বা ছাত্রের নাম দিয়ে খুঁজুন..."
-            className="w-full h-[40px] pl-10 pr-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-[#0F5C7A] dark:focus:border-teal-400 outline-none"
+            className="w-full h-[44px] pl-10 pr-3.5 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-[#14B8A6] dark:focus:border-teal-400 focus:ring-2 focus:ring-teal-500/15 outline-none transition-all"
           />
         </div>
       </div>
@@ -398,11 +408,11 @@ const StudentLists: React.FC = () => {
                 key={list.id}
                 onClick={() => navigate(`/student-lists/${list.id}`)}
                 className={clsx(
-                  "group bg-white dark:bg-[#111C2E] rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer overflow-hidden",
+                  "group bg-white/80 dark:bg-[#111C2E]/85 backdrop-blur-lg rounded-[20px] border border-white/90 dark:border-slate-700/60 ring-1 transition-all duration-200 flex flex-col justify-between cursor-pointer overflow-hidden shadow-[0_6px_22px_rgba(15,23,42,0.06)] dark:shadow-[0_6px_22px_rgba(0,0,0,0.28)]",
                   isCompleted
-                    ? "border-slate-200/70 dark:border-slate-800/70 opacity-85 hover:opacity-100"
+                    ? "ring-slate-200/70 dark:ring-slate-800/70 opacity-90 hover:opacity-100 hover:shadow-[0_10px_26px_rgba(15,23,42,0.10)]"
                     : clsx(
-                        "border-slate-200/90 dark:border-slate-800 hover:shadow-md",
+                        "ring-slate-200/80 dark:ring-slate-800/80 hover:shadow-[0_12px_28px_rgba(15,92,122,0.12)] hover:-translate-y-0.5",
                         titleTheme.hoverBorder
                       )
                 )}
@@ -416,11 +426,11 @@ const StudentLists: React.FC = () => {
                 />
 
                 <div className="p-5 space-y-3.5 flex-1">
-                  {/* Top Row: Icon + Colorful Title + Metadata */}
+                  {/* Top Row: Icon + Colorful Title + Distinct Colored Metadata */}
                   <div className="flex items-start gap-3">
                     <div
                       className={clsx(
-                        "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5",
+                        "w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 shadow-xs",
                         titleTheme.iconBg
                       )}
                     >
@@ -435,16 +445,28 @@ const StudentLists: React.FC = () => {
                       >
                         {list.title}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-                        <span>{getScopeDisplayLabel(list)}</span>
-                        <span className="mx-1.5" aria-hidden="true">·</span>
-                        <span className="tabular-nums">
+                      <p className="text-xs mt-1 truncate">
+                        <span className="font-semibold text-[#0F5C7A] dark:text-teal-300">
+                          {getScopeDisplayLabel(list)}
+                        </span>
+                        <span
+                          className="mx-1.5 text-slate-300 dark:text-slate-600"
+                          aria-hidden="true"
+                        >
+                          ·
+                        </span>
+                        <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
                           {formatListDateBn(list.date)}
                         </span>
                         {isCompleted && (
                           <>
-                            <span className="mx-1.5" aria-hidden="true">·</span>
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <span
+                              className="mx-1.5 text-slate-300 dark:text-slate-600"
+                              aria-hidden="true"
+                            >
+                              ·
+                            </span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                               সম্পন্ন
                             </span>
                           </>
@@ -455,15 +477,15 @@ const StudentLists: React.FC = () => {
 
                   {/* Description if present */}
                   {list.description && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
                       {list.description}
                     </p>
                   )}
 
                   {/* Categories Clean Colorful Inline Summary */}
                   {list.categories.length > 0 && (
-                    <div className="text-xs leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-slate-400 dark:text-slate-500 font-medium">
+                    <div className="text-xs leading-relaxed pt-2 border-t border-slate-100/90 dark:border-slate-800/80 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-slate-500 dark:text-slate-400 font-semibold">
                         ক্যাটাগরি:
                       </span>
                       {list.categories.slice(0, 4).map((cat, idx) => {
@@ -493,47 +515,49 @@ const StudentLists: React.FC = () => {
                         );
                       })}
                       {list.categories.length > 4 && (
-                        <span className="text-slate-400 font-semibold">
+                        <span className="text-indigo-500 dark:text-indigo-300 font-semibold">
                           +{toBengaliNumber(list.categories.length - 4)}
                         </span>
                       )}
                     </div>
                   )}
 
-                  {/* Progress Indicator */}
+                  {/* Progress Indicator with Distinct Colored Labels */}
                   <div className="space-y-1.5 pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-1 text-xs tabular-nums">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      <span className="font-bold text-indigo-700 dark:text-indigo-300">
                         মোট {toBengaliNumber(totalItems)} জন ছাত্র
                       </span>
-                      <span className="text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5">
+                      <span className="flex flex-wrap items-center gap-x-1.5">
                         {summary.done > 0 && (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                             সম্পন্ন {toBengaliNumber(summary.done)}
                           </span>
                         )}
                         {summary.present > 0 && (
-                          <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                          <span className="text-sky-600 dark:text-sky-400 font-bold">
                             উপস্থিত {toBengaliNumber(summary.present)}
                           </span>
                         )}
                         {summary.absent > 0 && (
-                          <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                          <span className="text-rose-600 dark:text-rose-400 font-bold">
                             অনুপস্থিত {toBengaliNumber(summary.absent)}
                           </span>
                         )}
                         {summary.done === 0 &&
                           summary.present === 0 &&
                           summary.absent === 0 && (
-                            <span>
+                            <span className="text-teal-700 dark:text-teal-300 font-semibold">
                               চিহ্নিত {toBengaliNumber(checkedItems)}/
                               {toBengaliNumber(totalItems)}
                             </span>
                           )}
-                        <span>({toBengaliNumber(progressPct)}%)</span>
+                        <span className="text-teal-600 dark:text-teal-300 font-bold">
+                          ({toBengaliNumber(progressPct)}%)
+                        </span>
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-slate-100/90 dark:bg-slate-800 overflow-hidden">
                       <div
                         className={clsx(
                           "h-full rounded-full transition-all duration-300 bg-gradient-to-r",
@@ -547,15 +571,15 @@ const StudentLists: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Card Action Footer */}
-                <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
+                {/* Card Action Footer — Light Teal Action Icons + Red Delete Icon */}
+                <div className="px-4 py-2.5 bg-teal-50/35 dark:bg-slate-900/55 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={(e) => handleCopyText(list, e)}
                       title="হোয়াটসঅ্যাপ / টেক্সট কপি করুন"
                       aria-label="কপি করুন"
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0F5C7A] dark:text-slate-400 dark:hover:text-teal-300 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-50/90 dark:bg-teal-950/45 text-teal-500 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:text-teal-700 dark:hover:text-teal-200 transition-all cursor-pointer"
                     >
                       <Copy className="w-4 h-4" />
                     </button>
@@ -566,7 +590,7 @@ const StudentLists: React.FC = () => {
                           onClick={(e) => handleDuplicate(list, e)}
                           title="লিস্ট কপি করে নতুন তৈরি করুন"
                           aria-label="ডুপ্লিকেট করুন"
-                          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0F5C7A] dark:text-slate-400 dark:hover:text-teal-300 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-50/90 dark:bg-teal-950/45 text-teal-500 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:text-teal-700 dark:hover:text-teal-200 transition-all cursor-pointer"
                         >
                           <Files className="w-4 h-4" />
                         </button>
@@ -575,7 +599,7 @@ const StudentLists: React.FC = () => {
                           onClick={(e) => openEditModal(list, e)}
                           title="সম্পাদনা করুন"
                           aria-label="সম্পাদনা করুন"
-                          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0F5C7A] dark:text-slate-400 dark:hover:text-teal-300 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-50/90 dark:bg-teal-950/45 text-teal-500 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:text-teal-700 dark:hover:text-teal-200 transition-all cursor-pointer"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -588,7 +612,7 @@ const StudentLists: React.FC = () => {
                               : "সম্পন্ন হিসেবে চিহ্নিত করুন"
                           }
                           aria-label={isCompleted ? "সক্রিয় করুন" : "সম্পন্ন করুন"}
-                          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-50/90 dark:bg-teal-950/45 text-teal-500 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:text-teal-700 dark:hover:text-teal-200 transition-all cursor-pointer"
                         >
                           {isCompleted ? (
                             <RotateCcw className="w-4 h-4" />
@@ -607,7 +631,7 @@ const StudentLists: React.FC = () => {
                         }}
                         title="মুছে ফেলুন"
                         aria-label="মুছে ফেলুন"
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center bg-red-50/90 dark:bg-red-950/40 text-red-500 dark:text-red-400 border border-red-200/70 dark:border-red-900/50 hover:bg-red-100 dark:hover:bg-red-950/70 hover:text-red-600 dark:hover:text-red-300 transition-all cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

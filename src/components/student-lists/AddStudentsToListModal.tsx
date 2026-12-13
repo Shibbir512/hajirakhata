@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -10,6 +10,8 @@ import {
   UserX,
   Loader2,
   StickyNote,
+  Calendar,
+  Clock,
 } from "lucide-react";
 import clsx from "clsx";
 import {
@@ -18,9 +20,22 @@ import {
   StudentList,
   StudentListItem,
 } from "../../types";
-import { TodayAbsentCandidate } from "../../hooks/useStudentLists";
+import {
+  AbsentByDateResult,
+  AbsentStudentCandidate,
+} from "../../hooks/useStudentLists";
 import { toBengaliNumber, toEnglishNumber } from "../../utils/dateFormatter";
-import { getCategoryColorStyle } from "../../utils/studentListsUtils";
+import {
+  enGBToInputDate,
+  formatListDateBn,
+  formatShortDateBn,
+  getBengaliOrdinalSession,
+  getCategoryColorStyle,
+  getDefaultInitialItemStatus,
+  getTodayEnGB,
+  getYesterdayEnGB,
+  inputDateToEnGB,
+} from "../../utils/studentListsUtils";
 import { registerBackHandler } from "../../utils/navigation";
 
 interface AddStudentsToListModalProps {
@@ -30,7 +45,8 @@ interface AddStudentsToListModalProps {
   classes: ClassData[];
   studentsByClass: { [classId: string]: Student[] };
   defaultCategoryId?: string;
-  onFetchTodayAbsent: () => Promise<TodayAbsentCandidate[]>;
+  onFetchAbsentByDate: (dateEnGB: string) => Promise<AbsentByDateResult>;
+  onFetchRecentAttendanceDates: () => Promise<string[]>;
   onAddItems: (
     newItems: StudentListItem[],
     metaUpdate?: { classIds?: string[]; classNames?: string[] }
@@ -44,7 +60,8 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
   classes,
   studentsByClass,
   defaultCategoryId,
-  onFetchTodayAbsent,
+  onFetchAbsentByDate,
+  onFetchRecentAttendanceDates,
   onAddItems,
 }) => {
   const [mode, setMode] = useState<"existing" | "manual">("existing");
@@ -55,9 +72,18 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
     new Set()
   );
   const [batchNote, setBatchNote] = useState("");
-  const [showTodayAbsentOnly, setShowTodayAbsentOnly] = useState(false);
-  const [todayAbsentList, setTodayAbsentList] = useState<TodayAbsentCandidate[]>([]);
+
+  // Absent filter state (supports date picker, quick dates, and individual attendance sessions/rounds)
+  const [showAbsentFilter, setShowAbsentFilter] = useState(false);
+  const [absentDateEnGB, setAbsentDateEnGB] = useState<string>(() => getTodayEnGB());
+  const [absentSessionFilter, setAbsentSessionFilter] = useState<string>("all");
+  const [absentResultCache, setAbsentResultCache] = useState<
+    Record<string, AbsentByDateResult>
+  >({});
+  const [recentAttendanceDates, setRecentAttendanceDates] = useState<string[]>([]);
+  const [recentDatesLoaded, setRecentDatesLoaded] = useState(false);
   const [loadingAbsent, setLoadingAbsent] = useState(false);
+  const latestDateReqRef = useRef(0);
 
   // Manual entry state
   const [manualName, setManualName] = useState("");
@@ -66,6 +92,10 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
   const [manualNote, setManualNote] = useState("");
 
   const [saving, setSaving] = useState(false);
+
+  const todayEnGB = useMemo(() => getTodayEnGB(), [isOpen]);
+  const yesterdayEnGB = useMemo(() => getYesterdayEnGB(), [isOpen]);
+  const defaultInitialStatus = getDefaultInitialItemStatus(list.listType);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,12 +113,23 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
     setSearchQuery("");
     setSelectedStudentIds(new Set());
     setBatchNote("");
-    setShowTodayAbsentOnly(false);
-    setTodayAbsentList([]);
+    setShowAbsentFilter(false);
+    setAbsentDateEnGB(getTodayEnGB());
+    setAbsentSessionFilter("all");
+    setAbsentResultCache({});
+    setRecentAttendanceDates([]);
+    setRecentDatesLoaded(false);
+    setLoadingAbsent(false);
+    latestDateReqRef.current += 1;
     setManualName("");
     setManualRoll("");
     setManualNote("");
   }, [isOpen, defaultCategoryId, list.id, list.scope]);
+
+  // Reset session filter when switching class filter so orphaned session IDs don't hide results
+  useEffect(() => {
+    setAbsentSessionFilter("all");
+  }, [activeClassFilter]);
 
   // Register hardware/header back handler
   useEffect(() => {
@@ -135,10 +176,143 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
     return [...preferred, ...others];
   }, [classes, list.classIds]);
 
+  const loadAbsentForDate = useCallback(
+    async (dateStr: string) => {
+      const normalized = dateStr.trim() || getTodayEnGB();
+      setAbsentDateEnGB(normalized);
+      setAbsentSessionFilter("all");
+
+      if (absentResultCache[normalized]) {
+        setLoadingAbsent(false);
+        return;
+      }
+
+      const reqId = ++latestDateReqRef.current;
+      setLoadingAbsent(true);
+      try {
+        const res = await onFetchAbsentByDate(normalized);
+        if (latestDateReqRef.current !== reqId) return;
+        setAbsentResultCache((prev) => ({ ...prev, [normalized]: res }));
+      } finally {
+        if (latestDateReqRef.current === reqId) {
+          setLoadingAbsent(false);
+        }
+      }
+    },
+    [absentResultCache, onFetchAbsentByDate]
+  );
+
+  const handleToggleAbsentFilter = async () => {
+    if (showAbsentFilter) {
+      setShowAbsentFilter(false);
+      return;
+    }
+    setShowAbsentFilter(true);
+    const promises: Array<Promise<any>> = [loadAbsentForDate(absentDateEnGB)];
+    if (!recentDatesLoaded) {
+      promises.push(
+        onFetchRecentAttendanceDates()
+          .then((dates) => {
+            setRecentAttendanceDates(dates);
+            setRecentDatesLoaded(true);
+          })
+          .catch(() => {
+            setRecentDatesLoaded(true);
+          })
+      );
+    }
+    await Promise.all(promises);
+  };
+
+  const currentAbsentResult = absentResultCache[absentDateEnGB] || null;
+
+  // Quick recent date chips excluding Today & Yesterday (up to 4 extra real attendance dates)
+  const extraRecentDates = useMemo(
+    () =>
+      recentAttendanceDates
+        .filter((d) => d !== todayEnGB && d !== yesterdayEnGB)
+        .slice(0, 4),
+    [recentAttendanceDates, todayEnGB, yesterdayEnGB]
+  );
+
+  // Sessions matching current class filter (used when a single class is selected)
+  const sessionsForActiveClass = useMemo(() => {
+    if (!currentAbsentResult || activeClassFilter === "all") return [];
+    return currentAbsentResult.sessions
+      .filter((s) => s.classId === activeClassFilter)
+      .slice()
+      .sort((a, b) => a.sessionOrder - b.sessionOrder);
+  }, [currentAbsentResult, activeClassFilter]);
+
+  // Round options (১ম বার, ২য় বার...) when viewing "সকল জামাত"
+  const roundSummaryOptions = useMemo(() => {
+    if (
+      !currentAbsentResult ||
+      activeClassFilter !== "all" ||
+      currentAbsentResult.maxSessionOrder <= 0
+    ) {
+      return [];
+    }
+    const listRounds: Array<{ order: number; count: number }> = [];
+    for (let order = 1; order <= currentAbsentResult.maxSessionOrder; order++) {
+      const seen = new Set<string>();
+      currentAbsentResult.sessions.forEach((sec) => {
+        if (sec.sessionOrder === order) {
+          sec.absentStudents.forEach((st) => seen.add(st.studentId));
+        }
+      });
+      listRounds.push({ order, count: seen.size });
+    }
+    return listRounds;
+  }, [currentAbsentResult, activeClassFilter]);
+
+  // Total unique absent count for current date + current class filter (across all rounds)
+  const totalAbsentCountForClass = useMemo(() => {
+    if (!currentAbsentResult) return 0;
+    if (activeClassFilter === "all") {
+      return currentAbsentResult.combinedAbsents.length;
+    }
+    return currentAbsentResult.combinedAbsents.filter(
+      (s) => s.classId === activeClassFilter
+    ).length;
+  }, [currentAbsentResult, activeClassFilter]);
+
   // Flattened candidate students
-  const candidateStudents = useMemo(() => {
-    if (showTodayAbsentOnly) {
-      return todayAbsentList
+  const candidateStudents = useMemo<AbsentStudentCandidate[]>(() => {
+    if (showAbsentFilter) {
+      if (!currentAbsentResult) return [];
+
+      let baseList: AbsentStudentCandidate[] = [];
+      if (absentSessionFilter === "all") {
+        baseList = currentAbsentResult.combinedAbsents;
+      } else if (absentSessionFilter.startsWith("session:")) {
+        const targetSessionId = absentSessionFilter.slice("session:".length);
+        const matched = currentAbsentResult.sessions.find(
+          (s) => s.sessionId === targetSessionId
+        );
+        baseList = matched ? matched.absentStudents : [];
+      } else if (absentSessionFilter.startsWith("order:")) {
+        const orderNum = parseInt(
+          absentSessionFilter.slice("order:".length),
+          10
+        );
+        const dedup = new Map<string, AbsentStudentCandidate>();
+        currentAbsentResult.sessions.forEach((sec) => {
+          if (sec.sessionOrder !== orderNum) return;
+          sec.absentStudents.forEach((st) => {
+            if (!dedup.has(st.studentId)) {
+              dedup.set(st.studentId, st);
+            }
+          });
+        });
+        baseList = Array.from(dedup.values()).sort((a, b) => {
+          const clsCmp = a.className.localeCompare(b.className);
+          if (clsCmp !== 0) return clsCmp;
+          return (a.roll ?? 9999) - (b.roll ?? 9999);
+        });
+      }
+
+      return baseList
         .filter((s) =>
           activeClassFilter === "all" ? true : s.classId === activeClassFilter
         )
@@ -154,7 +328,7 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
         });
     }
 
-    const result: TodayAbsentCandidate[] = [];
+    const result: AbsentStudentCandidate[] = [];
     const targetClasses =
       activeClassFilter === "all"
         ? orderedClasses
@@ -187,28 +361,14 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
         s.className.toLowerCase().includes(q)
     );
   }, [
-    showTodayAbsentOnly,
-    todayAbsentList,
+    showAbsentFilter,
+    currentAbsentResult,
+    absentSessionFilter,
     activeClassFilter,
     orderedClasses,
     studentsByClass,
     searchQuery,
   ]);
-
-  const handleToggleTodayAbsent = async () => {
-    if (showTodayAbsentOnly) {
-      setShowTodayAbsentOnly(false);
-      return;
-    }
-    setLoadingAbsent(true);
-    try {
-      const absents = await onFetchTodayAbsent();
-      setTodayAbsentList(absents);
-      setShowTodayAbsentOnly(true);
-    } finally {
-      setLoadingAbsent(false);
-    }
-  };
 
   const toggleStudent = (studentId: string) => {
     if (existingStudentMap.has(studentId)) return;
@@ -240,9 +400,14 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
   const handleConfirmAddExisting = async () => {
     if (selectedStudentIds.size === 0 || saving) return;
 
-    // Build lookup across all active students + absent list
-    const lookup = new Map<string, TodayAbsentCandidate>();
-    todayAbsentList.forEach((s) => lookup.set(s.studentId, s));
+    // Build lookup across all cached absent dates + all active students so cross-date selections never vanish
+    const lookup = new Map<string, AbsentStudentCandidate>();
+    Object.values(absentResultCache).forEach((res) => {
+      res.combinedAbsents.forEach((s) => lookup.set(s.studentId, s));
+      res.sessions.forEach((sec) => {
+        sec.absentStudents.forEach((s) => lookup.set(s.studentId, s));
+      });
+    });
     classes.forEach((cls) => {
       (studentsByClass[cls.id] || []).forEach((st) => {
         lookup.set(st.id, {
@@ -274,7 +439,7 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
         className: info.className,
         categoryId: targetCategoryId || undefined,
         isDone: false,
-        itemStatus: "pending",
+        itemStatus: defaultInitialStatus,
         note: trimmedNote || undefined,
         addedAt: now,
       });
@@ -316,12 +481,13 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
     const newItem: StudentListItem = {
       id: `item_${now}_m_${Math.random().toString(36).slice(2, 5)}`,
       studentName: name.slice(0, 120),
-      roll: parsedRoll !== undefined && !isNaN(parsedRoll) ? parsedRoll : undefined,
+      roll:
+        parsedRoll !== undefined && !isNaN(parsedRoll) ? parsedRoll : undefined,
       classId: manualClassId || undefined,
       className: clsName,
       categoryId: targetCategoryId || undefined,
       isDone: false,
-      itemStatus: "pending",
+      itemStatus: defaultInitialStatus,
       note: manualNote.trim().slice(0, 240) || undefined,
       addedAt: now,
     };
@@ -339,6 +505,11 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
   };
 
   if (typeof document === "undefined") return null;
+
+  const hasSessionsForCurrentView =
+    activeClassFilter === "all"
+      ? roundSummaryOptions.length > 0
+      : sessionsForActiveClass.length > 0;
 
   return createPortal(
     <AnimatePresence>
@@ -478,12 +649,11 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={handleToggleTodayAbsent}
-                      disabled={loadingAbsent}
+                      onClick={handleToggleAbsentFilter}
                       className={clsx(
                         "h-[42px] px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer",
-                        showTodayAbsentOnly
-                          ? "bg-rose-600 text-white border-rose-600"
+                        showAbsentFilter
+                          ? "bg-rose-600 text-white border-rose-600 shadow-xs"
                           : "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                       )}
                     >
@@ -492,9 +662,148 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                       ) : (
                         <UserX className="w-3.5 h-3.5" />
                       )}
-                      <span>আজকের অনুপস্থিত</span>
+                      <span>অনুপস্থিত আনুন</span>
                     </button>
                   </div>
+
+                  {/* Date & Session / Round Picker Panel when Absent Mode is Active */}
+                  {showAbsentFilter && (
+                    <div className="rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-900/50 p-2.5 sm:p-3 space-y-2">
+                      {/* Date Row */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide flex-1 min-w-0">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 shrink-0 mr-0.5">
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span>তারিখ:</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => loadAbsentForDate(todayEnGB)}
+                            className={clsx(
+                              "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                              absentDateEnGB === todayEnGB
+                                ? "bg-rose-600 text-white border-rose-600"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/80 dark:border-slate-700 hover:border-rose-400"
+                            )}
+                          >
+                            আজ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => loadAbsentForDate(yesterdayEnGB)}
+                            className={clsx(
+                              "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                              absentDateEnGB === yesterdayEnGB
+                                ? "bg-rose-600 text-white border-rose-600"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/80 dark:border-slate-700 hover:border-rose-400"
+                            )}
+                          >
+                            গতকাল
+                          </button>
+                          {extraRecentDates.map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => loadAbsentForDate(d)}
+                              className={clsx(
+                                "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums",
+                                absentDateEnGB === d
+                                  ? "bg-rose-600 text-white border-rose-600"
+                                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/80 dark:border-slate-700 hover:border-rose-400"
+                              )}
+                            >
+                              {formatShortDateBn(d)}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Custom Calendar Date Picker */}
+                        <input
+                          type="date"
+                          aria-label="তারিখ নির্বাচন করুন"
+                          value={enGBToInputDate(absentDateEnGB)}
+                          max={enGBToInputDate(todayEnGB)}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              loadAbsentForDate(inputDateToEnGB(e.target.value));
+                            }
+                          }}
+                          className="h-[30px] px-2 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-700 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-rose-500 cursor-pointer shrink-0"
+                        />
+                      </div>
+
+                      {/* Session / Round Row */}
+                      {!loadingAbsent && hasSessionsForCurrentView && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide pt-0.5 border-t border-rose-200/60 dark:border-rose-900/40">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 shrink-0 mr-0.5">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>বার:</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setAbsentSessionFilter("all")}
+                            className={clsx(
+                              "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums",
+                              absentSessionFilter === "all"
+                                ? "bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border-transparent"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/70 dark:border-slate-700 hover:border-slate-400"
+                            )}
+                          >
+                            সব বার ({toBengaliNumber(totalAbsentCountForClass)})
+                          </button>
+
+                          {activeClassFilter === "all"
+                            ? roundSummaryOptions.map((opt) => {
+                                const filterKey = `order:${opt.order}`;
+                                const isActive =
+                                  absentSessionFilter === filterKey;
+                                return (
+                                  <button
+                                    key={filterKey}
+                                    type="button"
+                                    onClick={() =>
+                                      setAbsentSessionFilter(filterKey)
+                                    }
+                                    className={clsx(
+                                      "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums",
+                                      isActive
+                                        ? "bg-rose-600 text-white border-rose-600"
+                                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/70 dark:border-slate-700 hover:border-rose-400"
+                                    )}
+                                  >
+                                    {getBengaliOrdinalSession(opt.order)} (
+                                    {toBengaliNumber(opt.count)})
+                                  </button>
+                                );
+                              })
+                            : sessionsForActiveClass.map((sec) => {
+                                const filterKey = `session:${sec.sessionId}`;
+                                const isActive =
+                                  absentSessionFilter === filterKey;
+                                return (
+                                  <button
+                                    key={filterKey}
+                                    type="button"
+                                    onClick={() =>
+                                      setAbsentSessionFilter(filterKey)
+                                    }
+                                    className={clsx(
+                                      "px-2.5 py-1 rounded-lg text-[11.5px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums",
+                                      isActive
+                                        ? "bg-rose-600 text-white border-rose-600"
+                                        : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200/70 dark:border-slate-700 hover:border-rose-400"
+                                    )}
+                                  >
+                                    {getBengaliOrdinalSession(sec.sessionOrder)}
+                                    {sec.timeLabel ? ` · ${sec.timeLabel}` : ""}{" "}
+                                    ({toBengaliNumber(sec.absentStudents.length)})
+                                  </button>
+                                );
+                              })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Horizontal Class Filter Buttons */}
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
@@ -530,7 +839,8 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                   {/* Selection Summary & Select All */}
                   <div className="flex items-center justify-between text-xs pt-0.5">
                     <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                      পাওয়া গেছে {toBengaliNumber(candidateStudents.length)} জন · নির্বাচিত{" "}
+                      পাওয়া গেছে {toBengaliNumber(candidateStudents.length)} জন ·
+                      নির্বাচিত{" "}
                       <strong className="text-[#0F5C7A] dark:text-teal-300">
                         {toBengaliNumber(selectedStudentIds.size)}
                       </strong>{" "}
@@ -561,75 +871,116 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
 
                 {/* Scrollable Student Rows */}
                 <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 min-h-[200px]">
-                  {candidateStudents.map((st) => {
-                    const alreadyStatus = existingStudentMap.get(st.studentId);
-                    const isSelected = selectedStudentIds.has(st.studentId);
-                    return (
-                      <button
-                        key={st.studentId}
-                        type="button"
-                        disabled={Boolean(alreadyStatus)}
-                        onClick={() => toggleStudent(st.studentId)}
-                        className={clsx(
-                          "w-full flex items-center justify-between gap-3 px-5 py-3 min-h-[56px] text-left transition-colors",
-                          alreadyStatus
-                            ? "opacity-55 bg-slate-50/60 dark:bg-slate-900/30 cursor-not-allowed"
-                            : isSelected
-                            ? "bg-[#0F5C7A]/8 dark:bg-teal-500/12 cursor-pointer"
-                            : "hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                        )}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
+                  {showAbsentFilter && loadingAbsent ? (
+                    <div className="py-12 px-6 flex flex-col items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                      <Loader2 className="w-5 h-5 animate-spin text-rose-500" />
+                      <span>অনুপস্থিত ছাত্রদের তথ্য লোড হচ্ছে...</span>
+                    </div>
+                  ) : (
+                    <>
+                      {candidateStudents.map((st) => {
+                        const alreadyStatus = existingStudentMap.get(st.studentId);
+                        const isSelected = selectedStudentIds.has(st.studentId);
+                        const absentSessionNote = showAbsentFilter
+                          ? absentSessionFilter === "all" &&
+                            (st.absentCountOnDate || 1) > 1
+                            ? `${toBengaliNumber(st.absentCountOnDate || 1)} বারে অনুপস্থিত`
+                            : st.sessionOrder
+                              ? `${getBengaliOrdinalSession(st.sessionOrder)}${
+                                  st.sessionTimeLabel
+                                    ? ` · ${st.sessionTimeLabel}`
+                                    : ""
+                                }`
+                              : ""
+                          : "";
+
+                        return (
+                          <button
+                            key={st.studentId}
+                            type="button"
+                            disabled={Boolean(alreadyStatus)}
+                            onClick={() => toggleStudent(st.studentId)}
                             className={clsx(
-                              "w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors",
+                              "w-full flex items-center justify-between gap-3 px-5 py-3 min-h-[56px] text-left transition-colors",
                               alreadyStatus
-                                ? "bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-500"
+                                ? "opacity-55 bg-slate-50/60 dark:bg-slate-900/30 cursor-not-allowed"
                                 : isSelected
-                                ? "bg-[#0F5C7A] border-[#0F5C7A] text-white"
-                                : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                                  ? "bg-[#0F5C7A]/8 dark:bg-teal-500/12 cursor-pointer"
+                                  : "hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
                             )}
                           >
-                            {(isSelected || alreadyStatus) && (
-                              <Check className="w-3.5 h-3.5" />
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className={clsx(
+                                  "w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors",
+                                  alreadyStatus
+                                    ? "bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-500"
+                                    : isSelected
+                                      ? "bg-[#0F5C7A] border-[#0F5C7A] text-white"
+                                      : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                                )}
+                              >
+                                {(isSelected || alreadyStatus) && (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                                  {st.studentName}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                                  {st.className}
+                                  {st.roll !== undefined
+                                    ? ` · রোল ${toBengaliNumber(st.roll)}`
+                                    : ""}
+                                  {absentSessionNote ? (
+                                    <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                      {` · ${absentSessionNote}`}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              </div>
+                            </div>
+
+                            {alreadyStatus && (
+                              <span className="text-[11.5px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
+                                {alreadyStatus}
+                              </span>
                             )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                              {st.studentName}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                              {st.className}
-                              {st.roll !== undefined
-                                ? ` · রোল ${toBengaliNumber(st.roll)}`
-                                : ""}
-                            </p>
-                          </div>
+                          </button>
+                        );
+                      })}
+
+                      {candidateStudents.length === 0 && (
+                        <div className="py-12 px-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                          {showAbsentFilter
+                            ? currentAbsentResult &&
+                              currentAbsentResult.sessions.length === 0
+                              ? `${formatListDateBn(absentDateEnGB)} তারিখে কোনো হাজিরা রেকর্ড পাওয়া যায়নি।`
+                              : `${formatListDateBn(absentDateEnGB)} তারিখের নির্বাচিত সেশনে কোনো অনুপস্থিত শিক্ষার্থী পাওয়া যায়নি।`
+                            : "এই ফিল্টারে কোনো সক্রিয় শিক্ষার্থী পাওয়া যায়নি।"}
                         </div>
-
-                        {alreadyStatus && (
-                          <span className="text-[11.5px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
-                            {alreadyStatus}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-
-                  {candidateStudents.length === 0 && (
-                    <div className="py-12 px-6 text-center text-sm text-slate-500 dark:text-slate-400">
-                      {showTodayAbsentOnly
-                        ? "আজকের হাজিরায় কোনো অনুপস্থিত শিক্ষার্থী পাওয়া যায়নি।"
-                        : "এই ফিল্টারে কোনো সক্রিয় শিক্ষার্থী পাওয়া যায়নি।"}
-                    </div>
+                      )}
+                    </>
                   )}
                 </div>
 
                 {/* Sticky Footer with Optional Batch Note + Submit */}
                 <div
                   className="shrink-0 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 space-y-2.5"
-                  style={{ paddingBottom: "max(env(safe-area-inset-bottom), 14px)" }}
+                  style={{
+                    paddingBottom: "max(env(safe-area-inset-bottom), 14px)",
+                  }}
                 >
+                  {defaultInitialStatus === "absent" && (
+                    <p className="text-[11.5px] font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                      <UserX className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        বিচারের তালিকায় যুক্ত করা ছাত্রদের স্ট্যাটাস বাই ডিফল্ট
+                        &quot;অনুপস্থিত&quot; হিসেবে থাকবে।
+                      </span>
+                    </p>
+                  )}
                   {selectedStudentIds.size > 0 && (
                     <div className="relative">
                       <StickyNote className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -671,8 +1022,19 @@ export const AddStudentsToListModal: React.FC<AddStudentsToListModalProps> = ({
                 className="flex-1 overflow-y-auto px-5 py-5 space-y-4"
               >
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  কোনো ছাত্র সিস্টেমে না থাকলে বা অস্থায়ী কাউকে যুক্ত করতে চাইলে এখান থেকে সরাসরি নাম লিখে যোগ করুন।
+                  কোনো ছাত্র সিস্টেমে না থাকলে বা অস্থায়ী কাউকে যুক্ত করতে চাইলে
+                  এখান থেকে সরাসরি নাম লিখে যোগ করুন।
                 </p>
+
+                {defaultInitialStatus === "absent" && (
+                  <p className="text-[11.5px] font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 bg-rose-50/80 dark:bg-rose-950/25 border border-rose-200/70 dark:border-rose-900/50 rounded-xl px-3 py-2">
+                    <UserX className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      এই তালিকায় যুক্ত করা ছাত্রের স্ট্যাটাস বাই ডিফল্ট
+                      &quot;অনুপস্থিত&quot; থাকবে।
+                    </span>
+                  </p>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">

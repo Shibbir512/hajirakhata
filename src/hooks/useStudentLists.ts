@@ -25,7 +25,11 @@ import {
   StudentListType,
   AttendanceStatus,
 } from "../types";
-import { getTodayEnGB } from "../utils/studentListsUtils";
+import {
+  formatAttendanceTimeBn,
+  getDefaultInitialItemStatus,
+  getTodayEnGB,
+} from "../utils/studentListsUtils";
 
 const MAX_TITLE_LEN = 160;
 const MAX_DESC_LEN = 600;
@@ -89,12 +93,38 @@ export interface CreateStudentListPayload {
   items?: StudentListItem[];
 }
 
-export interface TodayAbsentCandidate {
+export interface AbsentStudentCandidate {
   studentId: string;
   studentName: string;
   roll?: number;
   classId: string;
   className: string;
+  sessionId?: string;
+  sessionOrder?: number;
+  sessionTime?: string;
+  sessionTimeLabel?: string;
+  absentCountOnDate?: number;
+}
+
+export type TodayAbsentCandidate = AbsentStudentCandidate;
+
+export interface AttendanceAbsentSessionInfo {
+  sessionId: string;
+  classId: string;
+  className: string;
+  date: string;
+  time?: string;
+  timeLabel: string;
+  sessionOrder: number;
+  createdAtMs: number;
+  absentStudents: AbsentStudentCandidate[];
+}
+
+export interface AbsentByDateResult {
+  date: string;
+  sessions: AttendanceAbsentSessionInfo[];
+  maxSessionOrder: number;
+  combinedAbsents: AbsentStudentCandidate[];
 }
 
 export const useStudentLists = (orgId: string | null, user: any) => {
@@ -316,11 +346,12 @@ export const useStudentLists = (orgId: string | null, user: any) => {
 
   const duplicateList = useCallback(
     async (source: StudentList): Promise<string | null> => {
+      const defaultStatus = getDefaultInitialItemStatus(source.listType);
       const resetItems: StudentListItem[] = source.items.map((item, idx) => ({
         ...item,
         id: `item_${Date.now()}_${idx}`,
         isDone: false,
-        itemStatus: "pending",
+        itemStatus: defaultStatus,
         doneAt: undefined,
         addedAt: Date.now(),
       }));
@@ -361,94 +392,230 @@ export const useStudentLists = (orgId: string | null, user: any) => {
     [orgId, user]
   );
 
-  const fetchTodayAbsentStudents = useCallback(
+  const fetchAbsentStudentsByDate = useCallback(
     async (
+      dateEnGB: string,
       classes: ClassData[],
       studentsByClass: { [classId: string]: Student[] }
-    ): Promise<TodayAbsentCandidate[]> => {
-      if (!user || !db || !orgId) return [];
-      const todayStr = getTodayEnGB();
+    ): Promise<AbsentByDateResult> => {
+      const targetDate = (dateEnGB || getTodayEnGB()).trim();
+      const emptyResult: AbsentByDateResult = {
+        date: targetDate,
+        sessions: [],
+        maxSessionOrder: 0,
+        combinedAbsents: [],
+      };
+      if (!user || !db || !orgId) return emptyResult;
+
       const path = `organizations/${orgId}/attendance_sessions`;
       try {
         const q = query(
           collection(db, path),
-          where("date", "==", todayStr),
-          limit(60)
+          where("date", "==", targetDate),
+          limit(100)
         );
         const snap = await getDocs(q);
-        const classMap = new Map<string, string>(classes.map((c) => [c.id, c.name]));
+        const classMap = new Map<string, string>(
+          classes.map((c) => [c.id, c.name])
+        );
 
-        // Resolve latest daily status per student (present overrides earlier absent)
-        const dailyStatus = new Map<
+        const parseCreatedAtMs = (raw: any, fallbackTime?: string): number => {
+          if (raw && typeof raw.toMillis === "function") return raw.toMillis();
+          if (typeof raw === "number") return raw;
+          if (raw && typeof raw.seconds === "number") return raw.seconds * 1000;
+          if (fallbackTime) {
+            const m = fallbackTime
+              .trim()
+              .match(/^(\d{1,2})[\s:](\d{2})(?:[\s:](\d{2}))?[-\s]*(AM|PM)?$/i);
+            if (m) {
+              let h = parseInt(m[1], 10);
+              const min = parseInt(m[2], 10);
+              const sec = m[3] ? parseInt(m[3], 10) : 0;
+              const mer = (m[4] || "").toUpperCase();
+              if (mer === "PM" && h < 12) h += 12;
+              if (mer === "AM" && h === 12) h = 0;
+              return h * 3600 + min * 60 + sec;
+            }
+          }
+          return 0;
+        };
+
+        // Group raw docs by classId so we can assign chronological 1-based sessionOrder per class
+        const rawByClass = new Map<
           string,
-          { status: string; studentName: string; classId: string }
+          Array<{ id: string; data: any; createdAtMs: number }>
         >();
 
         snap.docs.forEach((docSnap) => {
           const data = docSnap.data();
-          const classId = data.classId || "";
-          const listArr = Array.isArray(data.students) ? data.students : [];
-          listArr.forEach((st: any) => {
-            const sid = st.studentId || st.id;
-            if (!sid) return;
-            const prev = dailyStatus.get(sid);
-            if (
-              st.status === AttendanceStatus.Present ||
-              st.status === AttendanceStatus.Late
-            ) {
-              dailyStatus.set(sid, {
-                status: "present",
-                studentName: st.studentName || "",
-                classId,
+          const cid = data.classId || "";
+          const createdAtMs = parseCreatedAtMs(data.createdAt, data.time);
+          const list = rawByClass.get(cid) || [];
+          list.push({ id: docSnap.id, data, createdAtMs });
+          rawByClass.set(cid, list);
+        });
+
+        const sessions: AttendanceAbsentSessionInfo[] = [];
+        let maxSessionOrder = 0;
+
+        rawByClass.forEach((classDocs, cid) => {
+          classDocs.sort((a, b) => a.createdAtMs - b.createdAtMs);
+          const className = classMap.get(cid) || "অজানা জামাত";
+          const classStudents = studentsByClass[cid] || [];
+
+          classDocs.forEach((entry, idx) => {
+            const sessionOrder = idx + 1;
+            if (sessionOrder > maxSessionOrder) maxSessionOrder = sessionOrder;
+
+            const timeStr =
+              typeof entry.data.time === "string" ? entry.data.time : "";
+            const timeLabel = formatAttendanceTimeBn(timeStr);
+            const listArr = Array.isArray(entry.data.students)
+              ? entry.data.students
+              : [];
+
+            const absentStudents: AbsentStudentCandidate[] = [];
+            const seenInSession = new Set<string>();
+
+            listArr.forEach((st: any) => {
+              if (st.status !== AttendanceStatus.Absent) return;
+              const sid = st.studentId || st.id;
+              if (!sid || seenInSession.has(sid)) return;
+              seenInSession.add(sid);
+
+              const studentInfo = classStudents.find((s) => s.id === sid);
+              if (studentInfo && studentInfo.isActive === false) return;
+
+              absentStudents.push({
+                studentId: sid,
+                studentName:
+                  studentInfo?.name || st.studentName || "অজানা শিক্ষার্থী",
+                roll: studentInfo?.roll,
+                classId: cid,
+                className,
+                sessionId: entry.id,
+                sessionOrder,
+                sessionTime: timeStr,
+                sessionTimeLabel: timeLabel,
+                absentCountOnDate: 1,
               });
-            } else if (st.status === AttendanceStatus.Leave) {
-              if (!prev || prev.status !== "present") {
-                dailyStatus.set(sid, {
-                  status: "leave",
-                  studentName: st.studentName || "",
-                  classId,
-                });
-              }
-            } else if (st.status === AttendanceStatus.Absent) {
-              if (!prev || prev.status !== "present") {
-                dailyStatus.set(sid, {
-                  status: "absent",
-                  studentName: st.studentName || "",
-                  classId,
-                });
+            });
+
+            absentStudents.sort(
+              (a, b) => (a.roll ?? 9999) - (b.roll ?? 9999)
+            );
+
+            sessions.push({
+              sessionId: entry.id,
+              classId: cid,
+              className,
+              date: targetDate,
+              time: timeStr,
+              timeLabel,
+              sessionOrder,
+              createdAtMs: entry.createdAtMs,
+              absentStudents,
+            });
+          });
+        });
+
+        sessions.sort((a, b) => {
+          if (a.sessionOrder !== b.sessionOrder) {
+            return a.sessionOrder - b.sessionOrder;
+          }
+          const clsCmp = a.className.localeCompare(b.className);
+          if (clsCmp !== 0) return clsCmp;
+          return a.createdAtMs - b.createdAtMs;
+        });
+
+        // Deduplicated combined list across all sessions on that date
+        const combinedMap = new Map<
+          string,
+          AbsentStudentCandidate & { _orders: number[] }
+        >();
+        sessions.forEach((sec) => {
+          sec.absentStudents.forEach((st) => {
+            const existing = combinedMap.get(st.studentId);
+            if (!existing) {
+              combinedMap.set(st.studentId, {
+                ...st,
+                absentCountOnDate: 1,
+                _orders: [sec.sessionOrder],
+              });
+            } else {
+              existing.absentCountOnDate =
+                (existing.absentCountOnDate || 1) + 1;
+              if (!existing._orders.includes(sec.sessionOrder)) {
+                existing._orders.push(sec.sessionOrder);
               }
             }
           });
         });
 
-        const result: TodayAbsentCandidate[] = [];
-        dailyStatus.forEach((entry, sid) => {
-          if (entry.status !== "absent") return;
-          const classStudents = studentsByClass[entry.classId] || [];
-          const studentInfo = classStudents.find((s) => s.id === sid);
-          if (studentInfo && studentInfo.isActive === false) return;
-
-          result.push({
-            studentId: sid,
-            studentName: studentInfo?.name || entry.studentName || "অজানা শিক্ষার্থী",
-            roll: studentInfo?.roll,
-            classId: entry.classId,
-            className: classMap.get(entry.classId) || "অজানা জামাত",
+        const combinedAbsents: AbsentStudentCandidate[] = Array.from(
+          combinedMap.values()
+        )
+          .map(({ _orders, ...rest }) => rest)
+          .sort((a, b) => {
+            const classCompare = a.className.localeCompare(b.className);
+            if (classCompare !== 0) return classCompare;
+            return (a.roll ?? 9999) - (b.roll ?? 9999);
           });
-        });
 
-        return result.sort((a, b) => {
-          const classCompare = a.className.localeCompare(b.className);
-          if (classCompare !== 0) return classCompare;
-          return (a.roll ?? 9999) - (b.roll ?? 9999);
-        });
+        return {
+          date: targetDate,
+          sessions,
+          maxSessionOrder,
+          combinedAbsents,
+        };
       } catch (error) {
-        console.error("Error fetching today's absent students:", error);
-        toast.error("আজকের অনুপস্থিত ছাত্রদের তথ্য আনতে ব্যর্থ হয়েছে।");
-        return [];
+        console.error("Error fetching absent students by date:", error);
+        toast.error("অনুপস্থিত ছাত্রদের তথ্য আনতে ব্যর্থ হয়েছে।");
+        return emptyResult;
       }
     },
     [orgId, user]
+  );
+
+  const fetchRecentAttendanceDates = useCallback(async (): Promise<string[]> => {
+    if (!user || !db || !orgId) return [];
+    const path = `organizations/${orgId}/attendance_sessions`;
+    try {
+      const q = query(
+        collection(db, path),
+        orderBy("createdAt", "desc"),
+        limit(80)
+      );
+      const snap = await getDocs(q);
+      const seen = new Set<string>();
+      const dates: string[] = [];
+      snap.docs.forEach((docSnap) => {
+        const d = docSnap.data()?.date;
+        if (typeof d === "string" && d.trim() && !seen.has(d.trim())) {
+          seen.add(d.trim());
+          dates.push(d.trim());
+        }
+      });
+      return dates.slice(0, 7);
+    } catch (error) {
+      console.error("Error fetching recent attendance dates:", error);
+      return [];
+    }
+  }, [orgId, user]);
+
+  const fetchTodayAbsentStudents = useCallback(
+    async (
+      classes: ClassData[],
+      studentsByClass: { [classId: string]: Student[] }
+    ): Promise<TodayAbsentCandidate[]> => {
+      const res = await fetchAbsentStudentsByDate(
+        getTodayEnGB(),
+        classes,
+        studentsByClass
+      );
+      return res.combinedAbsents;
+    },
+    [fetchAbsentStudentsByDate]
   );
 
   return {
@@ -461,5 +628,7 @@ export const useStudentLists = (orgId: string | null, user: any) => {
     duplicateList,
     deleteList,
     fetchTodayAbsentStudents,
+    fetchAbsentStudentsByDate,
+    fetchRecentAttendanceDates,
   };
 };

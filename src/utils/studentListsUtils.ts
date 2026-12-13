@@ -52,6 +52,7 @@ export const STUDENT_LIST_TYPE_META: Record<
 export interface StudentListTemplate {
   id: string;
   title: string;
+  cardHint: string;
   defaultTitle: string;
   description: string;
   listType: StudentListType;
@@ -63,6 +64,7 @@ export const STUDENT_LIST_TEMPLATES: StudentListTemplate[] = [
   {
     id: "room-cleaning",
     title: "রুম পরিষ্কারের দল",
+    cardHint: "ফ্যান, জানলা ও ফ্লোরের ৩টি দল তৈরি থাকবে",
     defaultTitle: "কক্ষ পরিষ্কারের দায়িত্ব তালিকা",
     description: "দলভিত্তিক রুম পরিষ্কারের দায়িত্ব বণ্টন",
     listType: "cleaning",
@@ -76,6 +78,7 @@ export const STUDENT_LIST_TEMPLATES: StudentListTemplate[] = [
   {
     id: "lesson-followup",
     title: "পড়া পরে শোনা",
+    cardHint: "পড়া না পারা বা বাকি থাকা ছাত্রদের তালিকা",
     defaultTitle: "পড়া না পারা / পরে শোনার তালিকা",
     description: "যাদের পড়া শোনা বাকি আছে তাদের তালিকা",
     listType: "study",
@@ -84,7 +87,8 @@ export const STUDENT_LIST_TEMPLATES: StudentListTemplate[] = [
   },
   {
     id: "absent-hearing",
-    title: "অনুপস্থিত / বিচার",
+    title: "অনুপস্থিত ও বিচার",
+    cardHint: "হাজিরায় অনুপস্থিত বা ডাকা ছাত্রদের হিসাব",
     defaultTitle: "বিচারে অনুপস্থিত ছাত্রদের তালিকা",
     description: "হাজিরায় অনুপস্থিত ও ডাক পাওয়ার পর অনুপস্থিত ছাত্রদের তালিকা",
     listType: "discipline",
@@ -93,7 +97,8 @@ export const STUDENT_LIST_TEMPLATES: StudentListTemplate[] = [
   },
   {
     id: "custom-blank",
-    title: "কাস্টম তালিকা",
+    title: "নতুন কাস্টম তালিকা",
+    cardHint: "নিজের মতো করে যেকোনো কাজের তালিকা",
     defaultTitle: "",
     description: "",
     listType: "general",
@@ -353,11 +358,73 @@ export function inputDateToEnGB(iso: string): string {
   return `${dd.padStart(2, "0")} ${mm.padStart(2, "0")} ${yyyy}`;
 }
 
+/** Returns yesterday's date in Firestore standard en-GB format: "dd mm yyyy" */
+export function getYesterdayEnGB(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d
+    .toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+    .replace(/\//g, " ");
+}
+
 /** Format "dd mm yyyy" nicely in Bengali: "১২/১২/২০২৬" */
 export function formatListDateBn(dateStr: string): string {
   const parts = (dateStr || "").trim().split(" ");
   if (parts.length !== 3) return toBengaliNumber(dateStr || "");
   return toBengaliNumber(`${parts[0]}/${parts[1]}/${parts[2]}`);
+}
+
+/** Short Bengali date "dd/mm" from "dd mm yyyy" */
+export function formatShortDateBn(dateStr: string): string {
+  const parts = (dateStr || "").trim().split(" ");
+  if (parts.length !== 3) return toBengaliNumber(dateStr || "");
+  return toBengaliNumber(`${parts[0]}/${parts[1]}`);
+}
+
+/** Format stored attendance time ("09 15 30-AM" or "02:30 PM") cleanly in Bengali */
+export function formatAttendanceTimeBn(timeStr?: string): string {
+  if (!timeStr) return "";
+  const cleaned = timeStr.trim();
+  const match = cleaned.match(/^(\d{1,2})[\s:](\d{2})(?:[\s:]\d{2})?[-\s]*(AM|PM)?$/i);
+  if (!match) return toBengaliNumber(cleaned);
+
+  const hourNum = parseInt(match[1], 10);
+  const minuteStr = match[2];
+  const meridiem = (match[3] || "").toUpperCase();
+
+  let periodLabel = "";
+  if (meridiem === "AM") {
+    periodLabel = hourNum === 12 || hourNum < 5 ? "রাত" : "সকাল";
+  } else if (meridiem === "PM") {
+    if (hourNum === 12 || hourNum < 4) periodLabel = "দুপুর";
+    else if (hourNum < 6) periodLabel = "বিকাল";
+    else if (hourNum < 8) periodLabel = "সন্ধ্যা";
+    else periodLabel = "রাত";
+  }
+
+  const hh = String(hourNum).padStart(2, "0");
+  return periodLabel
+    ? `${periodLabel} ${toBengaliNumber(`${hh}:${minuteStr}`)}`
+    : toBengaliNumber(`${hh}:${minuteStr}`);
+}
+
+/** Ordinal session label in Bengali: 1 -> "১ম বার", 2 -> "২য় বার", etc. */
+export function getBengaliOrdinalSession(order: number): string {
+  if (order === 1) return "১ম বার";
+  if (order === 2) return "২য় বার";
+  if (order === 3) return "৩য় বার";
+  if (order === 4) return "৪র্থ বার";
+  if (order === 5) return "৫ম বার";
+  if (order === 6) return "৬ষ্ঠ বার";
+  if (order === 7) return "৭ম বার";
+  if (order === 8) return "৮ম বার";
+  if (order === 9) return "৯ম বার";
+  if (order === 10) return "১০ম বার";
+  return `${toBengaliNumber(order)} তম বার`;
 }
 
 export function getScopeDisplayLabel(list: Pick<StudentList, "scope" | "classNames">): string {
@@ -471,6 +538,12 @@ export function isItemChecked(item: Pick<StudentListItem, "isDone" | "itemStatus
 
 export function getDefaultCheckStatus(listType: StudentListType): "done" | "present" {
   return listType === "discipline" || listType === "event" ? "present" : "done";
+}
+
+export function getDefaultInitialItemStatus(
+  listType: StudentListType
+): StudentListItemStatus {
+  return listType === "discipline" ? "absent" : "pending";
 }
 
 export function getListStatusSummary(items: StudentListItem[]) {
